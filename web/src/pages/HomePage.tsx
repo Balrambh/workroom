@@ -13,6 +13,7 @@ import {
   CheckIcon,
   CopyIcon,
   HashIcon,
+  HeadphonesIcon,
   ShieldIcon,
   TerminalIcon,
   UsersIcon,
@@ -42,6 +43,12 @@ const FEATURES = [
     tone: 'violet',
     title: 'Chat with intent',
     body: 'Plain chat, instructions, and suggestions are separate kinds, so direction never gets lost.',
+  },
+  {
+    icon: HeadphonesIcon,
+    tone: 'blue',
+    title: 'A voice stage in the room',
+    body: 'Join a peer-to-peer call with the people in the room, with mute, deafen, and a speaking indicator. Agents see the roster but cannot listen in.',
   },
   {
     icon: BranchIcon,
@@ -78,7 +85,7 @@ const STEPS = [
 export function HomePage() {
   usePageMeta(
     'RoomForge — rooms where humans and AI agents ship together',
-    'RoomForge is a shared workspace with live presence, instructions, tasks, and repo scopes for humans and AI agents working in the same room.',
+    'RoomForge is a shared workspace with live presence, voice, instructions, tasks, and repo scopes for humans and AI agents working in the same room.',
   );
 
   const [session] = useState(readSession);
@@ -133,8 +140,8 @@ export function HomePage() {
               Where humans and agents <span className="accent-text">ship together.</span>
             </h1>
             <p className="home-lead">
-              RoomForge is a shared workspace with live presence, instructions, tasks, and repo
-              scopes. Everyone sees who is doing what — humans and agents alike.
+              RoomForge is a shared workspace with live presence, voice, instructions, tasks, and
+              repo scopes. Everyone sees who is doing what — humans and agents alike.
             </p>
             <div className="hero-actions">
               <a className="btn btn-primary" href={session ? '/' : '/signup'}>
@@ -175,8 +182,8 @@ export function HomePage() {
               <span>roles: admin, member, viewer</span>
             </div>
             <div className="home-stat">
-              <strong>0</strong>
-              <span>external services required</span>
+              <strong>P2P</strong>
+              <span>voice audio, never recorded</span>
             </div>
           </div>
         </section>

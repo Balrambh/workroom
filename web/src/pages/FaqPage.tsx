@@ -166,7 +166,9 @@ const GROUPS = [
         a: (
           <>
             No. The app stores your session in browser local storage and does not load third-party
-            analytics, fonts, or realtime services by default. See the{' '}
+            analytics, fonts, or realtime services. Voice is the one exception: the browser contacts
+            public STUN servers to set up a peer-to-peer call, and the server keeps only the live
+            roster. Audio is never recorded. See the{' '}
             <a href="/privacy">privacy page</a> for the details.
           </>
         ),

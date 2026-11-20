@@ -1,15 +1,17 @@
 import type { RoomState, WorkspacePanelIntent, WorkspaceTab } from '../lib/types';
-import { BellIcon, BotIcon, CheckIcon, PlusIcon, UsersIcon } from './Icons';
+import { BellIcon, BotIcon, CheckIcon, HeadphonesIcon, PlusIcon, UsersIcon } from './Icons';
 
 interface RoomPulseProps {
   state: RoomState;
   connected: boolean;
   onOpenPanel: (tab: WorkspaceTab, intent?: WorkspacePanelIntent) => void;
+  voiceCount: number;
+  voiceJoined: boolean;
 }
 
 const LIVE_STATUSES = new Set(['online', 'working', 'reviewing', 'waking', 'idle']);
 
-export function RoomPulse({ state, connected, onOpenPanel }: RoomPulseProps) {
+export function RoomPulse({ state, connected, onOpenPanel, voiceCount, voiceJoined }: RoomPulseProps) {
   const presenceById = new Map(
     state.presence.map((entry) => [`${entry.type}:${entry.id}`, entry]),
   );
@@ -57,6 +59,19 @@ export function RoomPulse({ state, connected, onOpenPanel }: RoomPulseProps) {
           <b>{agents.length}</b>
           {agents.length > 0 ? <em>{liveAgents} live</em> : null}
         </button>
+        <span
+          className={`pulse-chip pulse-chip-voice ${voiceCount > 0 ? 'is-live' : ''}`}
+          title={
+            voiceCount === 0
+              ? 'No one is on the voice stage yet'
+              : `${voiceCount} on the voice stage${voiceJoined ? ' · you are on' : ''}`
+          }
+        >
+          <HeadphonesIcon size={13} />
+          <span className="pulse-chip-label">Voice</span>
+          <b>{voiceCount}</b>
+          <em>{voiceCount === 0 ? 'open' : voiceJoined ? 'you are on' : 'on stage'}</em>
+        </span>
         <button
           type="button"
           className="pulse-chip pulse-chip-work"

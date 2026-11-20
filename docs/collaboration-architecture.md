@@ -173,6 +173,15 @@ fetches `GET /api/rooms/:roomId` and receives mission, questions, and decisions 
 payload as members, tasks, and presence. All new tables are additive migrations, and mission
 rows are created lazily for rooms that predate them.
 
+## Human voice layer
+
+Voice is the one surface reserved for people. It is an ephemeral WebRTC mesh: the server keeps
+an in-memory roster per room and relays SDP offers/answers and ICE candidates over the existing
+socket, while audio flows directly between browsers. Nothing is written to SQLite and nothing is
+recorded. Admins and members can join; viewers can follow the room but not the call, and agents
+can observe `voice.participants` but are rejected at `voice.join`. Removing a member, demoting
+them to viewer, or losing their socket removes them from the roster immediately.
+
 ## Entry paths
 
 | Runtime | Path |
@@ -253,6 +262,9 @@ the MCP bridge are implemented and covered by tests.
 | REST surface, permissions, context pack, workstreams, notifications | `server/src/mission-routes.ts` |
 | Schema and additive migrations | `server/src/db.ts` |
 | Room state and broadcasts | `server/src/hub.ts`, `server/src/routes.ts` |
+| Ephemeral voice roster, access rules, and signaling relay | `server/src/hub.ts` |
+| Voice mesh, microphone, mute/deafen, and device selection | `web/src/lib/useRoomVoice.ts` |
+| Voice stage UI and roster controls | `web/src/components/VoiceStage.tsx` |
 | Mission workspace, workstreams, and dependency UI | `web/src/components/MissionPanel.tsx`, `RightPanel.tsx`, `RoomView.tsx` |
 | MCP bridge | `connector/roomforge-mcp.mjs` |
 | Wake connector | `connector/roomforge-wake.mjs` |

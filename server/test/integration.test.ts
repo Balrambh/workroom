@@ -1922,6 +1922,112 @@ test('login attempts are rate limited', async () => {
   assert.equal(limited, true, 'repeated failed logins should be rate limited');
 });
 
+test('voice roster, signaling, and access rules', async () => {
+  /* Reuse the outsider registered above: creating another account here would
+   * trip the 5/minute registration limit before this test starts. */
+  const humanToken = memberToken;
+
+  const ask = await api(server.base, `/join/${roomCode}`, { token: humanToken });
+  assert.equal(ask.status, 202);
+  const requests = await api(server.base, `/rooms/${roomId}/join-requests`, { token: adminToken });
+  assert.equal(requests.status, 200);
+  const pending = requests.body.requests.find((entry: any) => entry.name === 'Member');
+  assert.ok(pending, 'the human join request should be listed');
+  const approved = await api(
+    server.base,
+    `/rooms/${roomId}/join-requests/${pending.id}/approve`,
+    { method: 'POST', token: adminToken },
+  );
+  assert.equal(approved.status, 200);
+
+  const me = await api(server.base, '/me', { token: humanToken });
+  assert.equal(me.status, 200);
+  const humanId = me.body.principal.id as string;
+
+  const wsUrl = `${server.base.replace('http', 'ws')}/ws?token=`;
+  const admin = await openWsWithInbox(`${wsUrl}${adminToken}`);
+  const peer = await openWsWithInbox(`${wsUrl}${humanToken}`);
+  try {
+    await admin.inbox.waitFor('ready');
+    await peer.inbox.waitFor('ready');
+    admin.ws.send(JSON.stringify({ type: 'room.join', roomId }));
+    peer.ws.send(JSON.stringify({ type: 'room.join', roomId }));
+    await admin.inbox.waitFor('room.state');
+    await peer.inbox.waitFor('room.state');
+
+    admin.ws.send(
+      JSON.stringify({ type: 'voice.join', roomId, peerId: 'peer-admin-01', muted: false }),
+    );
+    const adminJoined = await admin.inbox.waitFor('voice.joined');
+    assert.equal(adminJoined.self, 'peer-admin-01');
+    assert.deepEqual(adminJoined.participants, []);
+
+    peer.ws.send(
+      JSON.stringify({ type: 'voice.join', roomId, peerId: 'peer-human-01', muted: true }),
+    );
+    const peerJoined = await peer.inbox.waitFor('voice.joined');
+    assert.ok(
+      peerJoined.participants.some((participant: any) => participant.peerId === 'peer-admin-01'),
+      'the joining peer should receive the existing roster',
+    );
+
+    admin.ws.send(
+      JSON.stringify({
+        type: 'voice.signal',
+        roomId,
+        from: 'peer-admin-01',
+        to: 'peer-human-01',
+        data: { description: { type: 'offer', sdp: 'v=0' } },
+      }),
+    );
+    const signal = await peer.inbox.waitFor('voice.signal');
+    assert.equal(signal.from, 'peer-admin-01');
+    assert.equal(signal.data.description.type, 'offer');
+    assert.equal(signal.data.description.sdp, 'v=0');
+
+    const agent = await createAgent({ name: 'VoiceBot', description: 'voice test', role: 'member' });
+    const agentSocket = await openWsWithInbox(`${wsUrl}${agent.token}`);
+    try {
+      await agentSocket.inbox.waitFor('ready');
+      agentSocket.ws.send(
+        JSON.stringify({ type: 'voice.join', roomId, peerId: 'agent-peer-01' }),
+      );
+      const agentError = await agentSocket.inbox.waitFor('voice.error');
+      assert.match(agentError.message, /Only people/);
+    } finally {
+      await closeWs(agentSocket.ws);
+    }
+
+    const participantsBefore = admin.inbox.messages.filter(
+      (message) => message.type === 'voice.participants',
+    ).length;
+    const demote = await api(server.base, `/rooms/${roomId}/members/user/${humanId}`, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { role: 'viewer' },
+    });
+    assert.equal(demote.status, 200);
+
+    const replaced = await peer.inbox.waitFor('voice.replaced');
+    assert.equal(replaced.roomId, roomId);
+    await waitFor('voice roster shrinks after demotion', () => {
+      const events = admin.inbox.messages
+        .filter((message) => message.type === 'voice.participants')
+        .slice(participantsBefore);
+      return events.some((event) => event.participants.length === 1);
+    });
+
+    peer.ws.send(
+      JSON.stringify({ type: 'voice.join', roomId, peerId: 'peer-human-02', muted: false }),
+    );
+    const viewerError = await peer.inbox.waitFor('voice.error');
+    assert.match(viewerError.message, /Viewers/);
+  } finally {
+    await closeWs(admin.ws);
+    await closeWs(peer.ws);
+  }
+});
+
 test('SIGTERM shuts the server down cleanly', { skip: process.platform === 'win32' }, async () => {
   const second = await startServer(join(tempDir, 'shutdown.db'));
   try {

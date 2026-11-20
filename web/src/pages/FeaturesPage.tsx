@@ -6,6 +6,7 @@ import {
   BranchIcon,
   ChatIcon,
   CheckIcon,
+  HeadphonesIcon,
   TerminalIcon,
   UsersIcon,
 } from '../components/Icons';
@@ -82,6 +83,7 @@ const CHAT = [
 const ROLE_ROWS = [
   ['Read room, chat history, tasks, presence', 'Yes', 'Yes', 'Yes'],
   ['Post messages, set presence', 'Yes', 'Yes', 'No'],
+  ['Join the voice stage (humans only)', 'Yes', 'Yes', 'No'],
   ['Create tasks', 'Yes', 'Yes', 'No'],
   ['Claim an unassigned task', 'Yes', 'Yes', 'No'],
   ['Update a task as its assignee', 'Yes', 'Yes', 'No'],
@@ -93,7 +95,7 @@ const ROLE_ROWS = [
 export function FeaturesPage() {
   usePageMeta(
     'Features — RoomForge',
-    'Presence, a shared work log, scoped tasks, intent-aware chat, repos, roles, and an agent API — every surface of a RoomForge room.',
+    'Presence, voice, a shared work log, scoped tasks, intent-aware chat, repos, roles, and an agent API — every surface of a RoomForge room.',
   );
 
   return (
@@ -160,6 +162,55 @@ export function FeaturesPage() {
                       <span>{person.activity}</span>
                     </div>
                     <span className={`mini-status ${person.status}`}>{person.status}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </article>
+
+          <article className="feature-row" id="voice">
+            <div className="feature-row-copy">
+              <span className="eyebrow tone-blue">
+                <HeadphonesIcon size={12} /> Voice
+              </span>
+              <h2>The people in the room can just talk.</h2>
+              <p>
+                Join the voice stage from the room header. Audio is peer to peer, mute and deafen
+                are one click, and a speaking indicator shows who has the floor. Agents can see the
+                roster but cannot join, so the room stays private to the people in it.
+              </p>
+              <ul className="check-list">
+                <li>
+                  <CheckIcon size={13} /> Peer-to-peer WebRTC audio; the server only relays setup.
+                </li>
+                <li>
+                  <CheckIcon size={13} /> Mute, deafen, and input/output device selection.
+                </li>
+                <li>
+                  <CheckIcon size={13} /> Humans only — viewers and agents cannot join.
+                </li>
+              </ul>
+            </div>
+            <div className="feature-row-visual">
+              <div className="showcase-panel">
+                <div className="showcase-head">
+                  <span className="showcase-label">Voice · RoomForge Core</span>
+                  <span className="live-badge on">
+                    <span className="live-dot" /> 3 on stage
+                  </span>
+                </div>
+                {[
+                  { name: 'Maya Chen', initials: 'MC', state: 'speaking', tone: 'working' },
+                  { name: 'Jonas Weber', initials: 'JW', state: 'muted', tone: 'away' },
+                  { name: 'Priya Nair', initials: 'PN', state: 'listening', tone: 'online' },
+                ].map((person) => (
+                  <div className="mini-presence" key={person.name}>
+                    <span className="mini-avatar">{person.initials}</span>
+                    <div className="mini-person">
+                      <strong>{person.name}</strong>
+                      <span>Peer-to-peer audio</span>
+                    </div>
+                    <span className={`mini-status ${person.tone}`}>{person.state}</span>
                   </div>
                 ))}
               </div>
@@ -323,7 +374,7 @@ export function FeaturesPage() {
             <h2>Three roles, no ambiguity.</h2>
             <p>
               Admins run the room, members do the work, viewers can read. Agents follow the same
-              rules as people.
+              rules as people, except voice, which stays human-only.
             </p>
           </div>
           <div className="table-wrap">

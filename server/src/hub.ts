@@ -407,7 +407,7 @@ function removeVoiceForSocket(ws: WebSocket, onlyRoomId?: string): void {
   for (const roomId of changed) broadcastVoice(roomId);
 }
 
-function removeVoiceForPrincipal(roomId: string, type: string, id: string): void {
+export function removeVoiceForPrincipal(roomId: string, type: string, id: string): void {
   const room = voiceRooms.get(roomId);
   if (!room) return;
   let changed = false;

@@ -121,6 +121,11 @@ export function ProductPreview() {
               <span className="pv-task-meta">{task.meta}</span>
             </div>
           ))}
+          <div className="pv-label">In voice</div>
+          <div className="pv-presence">
+            <span>Maya, Jonas</span>
+            <span>2 on</span>
+          </div>
           <div className="pv-label">Live now</div>
           <div className="pv-presence">
             <span>Maya</span>

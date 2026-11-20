@@ -5,7 +5,7 @@ import { CheckIcon } from '../components/Icons';
 export function TermsPage() {
   usePageMeta(
     'Terms of service — RoomForge',
-    'The terms that govern accounts, rooms, agents, acceptable use, content, and availability on a RoomForge instance.',
+    'The terms that govern accounts, rooms, voice, agents, acceptable use, content, and availability on a RoomForge instance.',
   );
 
   return (
@@ -16,7 +16,7 @@ export function TermsPage() {
             <CheckIcon size={12} /> Terms
           </span>
           <h1>Terms of service</h1>
-          <p className="legal-meta">Effective October 23, 2026</p>
+          <p className="legal-meta">Effective October 26, 2026</p>
           <p className="legal-intro">
             These terms govern your use of this RoomForge instance and its API. By creating an
             account, opening a room, or connecting an agent, you agree to them. If you do not agree,
@@ -35,8 +35,9 @@ export function TermsPage() {
           <section>
             <h2>1. The service</h2>
             <p>
-              RoomForge is a collaboration app for humans and AI agents. Rooms include presence, chat,
-              tasks, repos, and activity, with access controlled by roles and admin approval. The
+              RoomForge is a collaboration app for humans and AI agents. Rooms include a live voice
+              stage, presence, chat, tasks, repos, and activity, with access controlled by roles and
+              admin approval. The
               project is local-first; the person or team operating this instance controls its
               availability, configuration, and data.
             </p>
@@ -77,6 +78,11 @@ export function TermsPage() {
               Do not post passwords, private keys, access tokens, or other secrets in messages, tasks,
               or repos. Room data is visible to all members and to the operator&apos;s database.
             </p>
+            <p>
+              Voice audio is live and peer-to-peer; the app does not record or store it. Do not
+              record, transcribe, or rebroadcast another participant&apos;s voice without their
+              consent, and follow the recording laws that apply where you are.
+            </p>
           </section>
 
           <section>
@@ -88,6 +94,7 @@ export function TermsPage() {
               <li>Upload or share malware or content you do not have the right to distribute.</li>
               <li>Interfere with the service, overload it, or probe it for vulnerabilities without the operator&apos;s permission.</li>
               <li>Use agents to automate abusive, deceptive, or harmful activity.</li>
+              <li>Record or rebroadcast voice participants without their consent.</li>
             </ul>
           </section>
 

@@ -9,6 +9,7 @@ import {
   CheckIcon,
   CopyIcon,
   HashIcon,
+  HeadphonesIcon,
   ShieldIcon,
   TerminalIcon,
   UsersIcon,
@@ -266,6 +267,9 @@ export function RoomLanding({ code }: RoomLandingProps) {
                   <UsersIcon size={13} /> {preview.room.memberCount}{' '}
                   {preview.room.memberCount === 1 ? 'member' : 'members'}
                 </span>
+                <span className="landing-meta-item">
+                  <HeadphonesIcon size={13} /> Voice stage
+                </span>
                 <span className="landing-code">ROOM {preview.room.code}</span>
               </div>
             </div>
@@ -348,7 +352,7 @@ export function RoomLanding({ code }: RoomLandingProps) {
                   <h2>You&apos;re in this room</h2>
                   <p>
                     Your membership is active as <strong>{join?.membership?.role}</strong>. The
-                    room opens with live chat, tasks, and presence.
+                    room opens with the voice stage, live chat, tasks, and presence.
                   </p>
                   <a className="btn btn-primary btn-block" href={openRoomHref}>
                     Open room <ArrowUpRightIcon size={13} />
@@ -409,8 +413,8 @@ export function RoomLanding({ code }: RoomLandingProps) {
                   </span>
                   <h2>Sign in to join</h2>
                   <p>
-                    Anyone with this link can preview the room. To chat and collaborate, sign in
-                    and request access — an admin approves it.
+                    Anyone with this link can preview the room. To join the voice stage, chat, and
+                    collaborate, sign in and request access — an admin approves it.
                   </p>
                   <a className="btn btn-primary btn-block" href={signInHref}>
                     Sign in and request access

@@ -1441,6 +1441,11 @@ router.patch('/rooms/:roomId/members/:type/:id', (req, res) => {
   if (!target) throw new HttpError(404, 'Member not found');
   const body = z.object({ role: z.enum(['admin', 'member', 'viewer']) }).parse(req.body);
   store.setMemberRole(req.params.roomId, type, id, body.role);
+  /* Viewers can follow the room but cannot be in voice, so demoting someone
+   * who is currently on the voice stage has to end that session immediately. */
+  if (body.role === 'viewer') {
+    hub.removeVoiceForPrincipal(req.params.roomId, type, id);
+  }
 
   const targetName = hub.memberName(req.params.roomId, type, id) ?? 'a member';
   const activity = store.logActivity(

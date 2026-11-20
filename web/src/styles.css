@@ -1150,6 +1150,19 @@ button {
   color: var(--teal);
 }
 
+.pulse-chip-voice svg {
+  color: var(--blue);
+}
+
+.pulse-chip-voice.is-live {
+  border-color: rgba(96, 165, 250, 0.3);
+  background: rgba(96, 165, 250, 0.08);
+}
+
+.pulse-chip-voice.is-live b {
+  color: var(--blue);
+}
+
 .pulse-chip-alert {
   border-color: rgba(251, 191, 36, 0.3);
   background: rgba(251, 191, 36, 0.08);
@@ -3077,6 +3090,28 @@ mark.search-hit {
 
 .stage-error .icon-btn {
   color: #fca5a5;
+}
+
+.stage-error-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.stage-error-retry {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 6px;
+  background: rgba(248, 113, 113, 0.12);
+  color: #fecaca;
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.stage-error-retry:hover {
+  background: rgba(248, 113, 113, 0.2);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -6984,6 +7019,45 @@ button.stage-person-name:hover {
     left: 50%;
     width: min(288px, calc(100vw - 28px));
     transform: translateX(-50%);
+  }
+}
+
+@media (max-width: 560px) {
+  .stage-cta {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .stage-cta-copy span {
+    -webkit-line-clamp: 3;
+  }
+
+  .stage-join {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .stage-controls {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .stage-ctl-sep {
+    display: none;
+  }
+
+  .stage-leave {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .stage-error {
+    align-items: flex-start;
+  }
+
+  .stage-error span {
+    line-height: 1.45;
   }
 }
 

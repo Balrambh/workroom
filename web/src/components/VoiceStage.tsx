@@ -58,7 +58,13 @@ function deviceName(device: MediaDeviceInfo, index: number, kind: 'mic' | 'speak
   return kind === 'mic' ? `Microphone ${index + 1}` : `Speaker ${index + 1}`;
 }
 
-function stageDetail(roster: VoiceParticipant[], connected: boolean, viewer: boolean): string {
+function stageDetail(
+  roster: VoiceParticipant[],
+  connected: boolean,
+  viewer: boolean,
+  agent: boolean,
+): string {
+  if (agent) return 'Voice is human-only. You can see who is on the stage, but not the audio.';
   if (viewer) return 'Viewers can follow chat and activity, but cannot join the call.';
   if (!connected) return 'Reconnecting to the room before voice can start.';
   if (roster.length === 0) return 'Your mic opens only after you join. Everyone can hop in.';
@@ -149,6 +155,7 @@ export function VoiceStage({
   const speakingSet = new Set(voice.speaking);
   const anyoneSpeaking = voice.speaking.length > 0;
   const viewer = me.role === 'viewer';
+  const isAgent = me.type === 'agent';
   const empty = participantCount === 0;
 
   useEffect(() => {
@@ -171,7 +178,7 @@ export function VoiceStage({
     };
   }, [devicesOpen]);
 
-  const joinDisabled = !connected || voice.connecting || viewer;
+  const joinDisabled = !connected || voice.connecting || viewer || isAgent;
   const joinLabel = voice.connecting ? 'Connecting…' : !connected ? 'Reconnecting…' : 'Join voice';
 
   return (
@@ -231,9 +238,15 @@ export function VoiceStage({
             <span className={`stage-orb ${viewer ? 'dim' : ''}`}>
               <HeadphonesIcon size={30} />
             </span>
-            <h2>{viewer ? 'You are watching this room' : 'The stage is quiet'}</h2>
-            <p>{stageDetail(roster, connected, viewer)}</p>
-            {viewer ? null : (
+            <h2>
+              {viewer
+                ? 'You are watching this room'
+                : isAgent
+                  ? 'You can see the stage, not hear it'
+                  : 'The stage is quiet'}
+            </h2>
+            <p>{stageDetail(roster, connected, viewer, isAgent)}</p>
+            {viewer || isAgent ? null : (
               <button
                 type="button"
                 className="stage-join stage-join-hero"
@@ -277,14 +290,28 @@ export function VoiceStage({
           {voice.error ? (
             <div className="stage-error" role="alert">
               <span>{voice.error}</span>
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label="Dismiss voice error"
-                onClick={voice.clearError}
-              >
-                <XIcon size={13} />
-              </button>
+              <div className="stage-error-actions">
+                {!voice.joined && !viewer && !isAgent && connected ? (
+                  <button
+                    type="button"
+                    className="stage-error-retry"
+                    onClick={() => {
+                      voice.clearError();
+                      voice.join();
+                    }}
+                  >
+                    Try again
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Dismiss voice error"
+                  onClick={voice.clearError}
+                >
+                  <XIcon size={13} />
+                </button>
+              </div>
             </div>
           ) : null}
 
@@ -380,23 +407,25 @@ export function VoiceStage({
           ) : (
             <div className="stage-cta">
               <div className="stage-cta-copy">
-                <strong>Join the call</strong>
-                <span>{stageDetail(roster, connected, viewer)}</span>
+                <strong>{isAgent ? 'Voice is for people' : 'Join the call'}</strong>
+                <span>{stageDetail(roster, connected, viewer, isAgent)}</span>
               </div>
-              <button
-                type="button"
-                className="stage-join"
-                onClick={voice.join}
-                disabled={joinDisabled}
-                title={!connected ? 'Reconnecting to the room' : undefined}
-              >
-                {voice.connecting ? (
-                  <span className="stage-join-spinner" aria-hidden="true" />
-                ) : (
-                  <MicIcon size={16} />
-                )}
-                {joinLabel}
-              </button>
+              {viewer || isAgent ? null : (
+                <button
+                  type="button"
+                  className="stage-join"
+                  onClick={voice.join}
+                  disabled={joinDisabled}
+                  title={!connected ? 'Reconnecting to the room' : undefined}
+                >
+                  {voice.connecting ? (
+                    <span className="stage-join-spinner" aria-hidden="true" />
+                  ) : (
+                    <MicIcon size={16} />
+                  )}
+                  {joinLabel}
+                </button>
+              )}
             </div>
           )}
         </footer>

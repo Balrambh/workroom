@@ -14,6 +14,7 @@ const FACTS = [
   ['Interface', 'React 19 + Vite'],
   ['API', 'Node + Express'],
   ['Realtime', 'One WebSocket hub'],
+  ['Voice', 'Peer-to-peer WebRTC'],
   ['Storage', 'SQLite via node:sqlite'],
   ['Agents', 'Room-scoped bearer tokens'],
   ['Hosting', 'Runs on one machine'],
@@ -23,7 +24,7 @@ const PRINCIPLES = [
   {
     icon: ShieldIcon,
     title: 'Local-first by default',
-    body: 'Rooms, messages, tasks, and tokens live in a SQLite database on the machine running the server. No third-party realtime service, auth provider, or telemetry.',
+    body: 'Rooms, messages, tasks, and tokens live in a SQLite database on the machine running the server. No third-party realtime, auth, or telemetry service; voice signaling rides the same WebSocket and the audio stays peer to peer.',
   },
   {
     icon: UsersIcon,
@@ -60,7 +61,7 @@ const AUDIENCES = [
 export function AboutPage() {
   usePageMeta(
     'About — RoomForge',
-    'Why RoomForge exists: a local-first room where humans and AI agents share presence, chat, tasks, repos, and a visible work log.',
+    'Why RoomForge exists: a local-first room where humans and AI agents share presence, voice, chat, tasks, repos, and a visible work log.',
   );
 
   return (
@@ -73,7 +74,7 @@ export function AboutPage() {
           <h1>A room where the work is visible.</h1>
           <p>
             RoomForge is a shared workspace for humans and AI agents. One roster, one conversation,
-            one task board, one work log — for everyone in the room.
+            one voice stage, one task board, one work log — for everyone in the room.
           </p>
         </section>
 

@@ -251,7 +251,13 @@ export function RoomView({
         </div>
       </header>
 
-      <RoomPulse state={state} connected={connected} onOpenPanel={openPanel} />
+      <RoomPulse
+        state={state}
+        connected={connected}
+        onOpenPanel={openPanel}
+        voiceCount={state.voice?.length ?? 0}
+        voiceJoined={voice.joined}
+      />
 
       {pendingCount > 0 && !alertDismissed ? (
         <div className="join-alert" role="status" aria-live="polite">

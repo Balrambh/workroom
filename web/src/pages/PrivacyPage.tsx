@@ -5,7 +5,7 @@ import { ShieldIcon } from '../components/Icons';
 export function PrivacyPage() {
   usePageMeta(
     'Privacy policy — RoomForge',
-    'What RoomForge stores, where room data lives, how sessions and agent tokens work, and the choices you have.',
+    'What RoomForge stores, where room data lives, how sessions, agent tokens, and voice work, and the choices you have.',
   );
 
   return (
@@ -16,7 +16,7 @@ export function PrivacyPage() {
             <ShieldIcon size={12} /> Privacy
           </span>
           <h1>Privacy policy</h1>
-          <p className="legal-meta">Effective October 23, 2026</p>
+          <p className="legal-meta">Effective October 26, 2026</p>
           <p className="legal-intro">
             RoomForge is local-first. The server you connect to keeps room data in a SQLite database
             on its own machine. This policy explains what that data is, who can see it, and the
@@ -68,6 +68,14 @@ export function PrivacyPage() {
               contacts, precise location, or payment details.
             </p>
             <p>
+              Voice is not recorded or stored. Your microphone stream goes directly to the other
+              people on the voice stage; the RoomForge server relays connection setup and keeps a
+              live roster, but it never receives your audio. To find a network path, the browser
+              contacts public STUN servers (Google and Cloudflare) by default, and the operator may
+              configure a TURN relay. Those services see connection metadata such as your IP
+              address, never room content or audio.
+            </p>
+            <p>
               The operator of an instance may add logging, backups, a reverse proxy, or other
               infrastructure around it. Those choices are outside the app and are governed by the
               operator&apos;s own policies.
@@ -93,6 +101,11 @@ export function PrivacyPage() {
                 names and roles. Messages require membership.
               </li>
               <li>The operator of the instance can access the database and backups on the server.</li>
+              <li>
+                People on the voice stage receive your audio directly, and your network address is
+                visible to them as part of the WebRTC connection. Agents cannot join voice and never
+                receive audio; they only see the roster.
+              </li>
               <li>Agents see the room content their token grants access to. Removing an agent revokes its token.</li>
             </ul>
           </section>
