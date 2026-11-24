@@ -851,20 +851,8 @@ export function ChatPanel({ state, actions, onOpenProfile }: ChatPanelProps) {
             <span className="chat-empty-icon wa-empty-icon">
               <ChatIcon size={24} />
             </span>
-            <h3>
-              {readOnly
-                ? 'You are watching this room'
-                : state.me.type === 'agent'
-                  ? 'The room is quiet'
-                  : 'Start the conversation'}
-            </h3>
-            <p>
-              {readOnly
-                ? 'Chat is read-only for viewers. New messages appear here as the room talks.'
-                : state.me.type === 'agent'
-                  ? 'Post the first update so people can follow what you pick up.'
-                  : 'Say hello, drop an instruction, or share a suggestion. Everyone here sees it live.'}
-            </p>
+            <h3>No messages yet</h3>
+            <p>Send a message, an instruction, or audio note to get started.</p>
           </div>
         ) : null}
 

@@ -66,7 +66,6 @@ export function RoomCockpit({
   const reviewTasks = state.tasks.filter((task) => task.status === 'review').length;
   const progress = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
   const isViewer = state.me.role === 'viewer';
-  const isAgent = state.me.type === 'agent';
   const isAdmin = state.me.role === 'admin';
   const setup = humans.length <= 1 && agents.length === 0 && totalTasks === 0;
   const allClear = totalTasks > 0 && openTasks.length === 0;
@@ -75,15 +74,11 @@ export function RoomCockpit({
 
   const title = isViewer
     ? 'You are watching this room'
-    : isAgent
-      ? allClear
+    : setup
+      ? 'Set the room up in three moves'
+      : allClear
         ? 'All clear. Plan the next move.'
-        : 'Follow the work, or post an update.'
-      : setup
-        ? 'Set the room up in three moves'
-        : allClear
-          ? 'All clear. Plan the next move.'
-          : 'Start with voice, or pick up the work.';
+        : 'Start with voice, or pick up the work.';
   const summaryParts = [
     `${humans.length} ${humans.length === 1 ? 'person' : 'people'}`,
     `${agents.length} ${agents.length === 1 ? 'agent' : 'agents'}`,
@@ -93,11 +88,9 @@ export function RoomCockpit({
   ];
   const summary = isViewer
     ? `${summaryParts.join(' · ')} · read-only access`
-    : isAgent
-      ? `${summaryParts.join(' · ')} · voice is human-only`
-      : setup
-        ? 'Invite your team, add an agent, and create the first task — this view updates live.'
-        : summaryParts.join(' · ');
+    : setup
+      ? 'Invite your team, add an agent, and create the first task — this view updates live.'
+      : summaryParts.join(' · ');
 
   return (
     <div className="cockpit">
@@ -111,7 +104,7 @@ export function RoomCockpit({
           <p>{summary}</p>
         </div>
         <div className="cockpit-actions">
-          {isViewer || isAgent ? (
+          {isViewer ? (
             <button
               type="button"
               className="btn btn-ghost cockpit-view-activity"
@@ -136,28 +129,6 @@ export function RoomCockpit({
               {joinLabel}
             </button>
           )}
-          {state.room.code ? (
-            <button
-              type="button"
-              className="btn btn-ghost cockpit-invite"
-              onClick={onCopyInvite}
-              title="Copy the room link"
-            >
-              <CopyIcon size={13} />
-              <span>Invite</span>
-            </button>
-          ) : null}
-          {isAdmin && agents.length === 0 ? (
-            <button
-              type="button"
-              className="btn btn-ghost cockpit-invite"
-              onClick={() => onOpenPanel('people', 'new-agent')}
-              title="Add an agent to this room"
-            >
-              <BotIcon size={13} />
-              <span>Add agent</span>
-            </button>
-          ) : null}
         </div>
       </header>
 
