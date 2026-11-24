@@ -1927,6 +1927,9 @@ test('voice roster, signaling, and access rules', async () => {
    * trip the 5/minute registration limit before this test starts. */
   const humanToken = memberToken;
 
+  /* First join enters as viewer (200), second join requests member upgrade (202) */
+  const enter = await api(server.base, `/join/${roomCode}`, { token: humanToken });
+  assert.equal(enter.status, 200);
   const ask = await api(server.base, `/join/${roomCode}`, { token: humanToken });
   assert.equal(ask.status, 202);
   const requests = await api(server.base, `/rooms/${roomId}/join-requests`, { token: adminToken });
