@@ -28,6 +28,9 @@ import type {
   RoomVisibility,
   Task,
   TaskStatus,
+  TaskStep,
+  TaskStepInput,
+  TaskStepStatus,
   TriggerEventStatus,
   UserProfile,
 } from './types.js';
@@ -1347,6 +1350,48 @@ const TASK_SELECT = `
   LEFT JOIN agents ca ON t.created_by_type = 'agent' AND ca.id = t.created_by_id
 `;
 
+const TASK_STEP_STATUSES = new Set<TaskStepStatus>(['pending', 'in_progress', 'done', 'failed', 'skipped']);
+
+function normalizeTaskSteps(steps: TaskStepInput[] | undefined): TaskStep[] {
+  if (!Array.isArray(steps)) return [];
+  const stamp = nowIso();
+  return steps
+    .filter((step) => step && typeof step.title === 'string' && step.title.trim())
+    .slice(0, 40)
+    .map((step) => ({
+      id: typeof step.id === 'string' && step.id.trim() ? step.id.trim().slice(0, 64) : randomUUID(),
+      title: step.title.trim().slice(0, 180),
+      status: TASK_STEP_STATUSES.has(step.status as TaskStepStatus)
+        ? (step.status as TaskStepStatus)
+        : 'pending',
+      ...(typeof step.detail === 'string' && step.detail.trim()
+        ? { detail: step.detail.trim().slice(0, 300) }
+        : {}),
+      updatedAt: stamp,
+    }));
+}
+
+function parseTaskSteps(raw: unknown): TaskStep[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((step) => step && typeof step.title === 'string' && step.title.trim())
+      .map((step) => ({
+        id: typeof step.id === 'string' && step.id ? step.id : randomUUID(),
+        title: String(step.title),
+        status: TASK_STEP_STATUSES.has(step.status as TaskStepStatus)
+          ? (step.status as TaskStepStatus)
+          : 'pending',
+        ...(typeof step.detail === 'string' && step.detail ? { detail: step.detail } : {}),
+        updatedAt: typeof step.updatedAt === 'string' && step.updatedAt ? step.updatedAt : nowIso(),
+      }));
+  } catch {
+    return [];
+  }
+}
+
 function mapTask(row: Row): Task {
   return {
     id: row.id,
@@ -1358,6 +1403,7 @@ function mapTask(row: Row): Task {
     paths: row.paths,
     branch: row.branch,
     status: row.status as TaskStatus,
+    steps: parseTaskSteps(row.steps_json),
     assigneeType: (row.assignee_type as PrincipalType | null) ?? null,
     assigneeId: row.assignee_id ?? null,
     assigneeName: row.assignee_name ?? null,
@@ -1396,16 +1442,18 @@ export interface NewTaskInput {
   assigneeType: PrincipalType | null;
   assigneeId: string | null;
   clientTaskId?: string | null;
+  steps?: TaskStepInput[];
 }
 
 export function createTask(roomId: string, input: NewTaskInput, creator: Principal): Task {
   const id = randomUUID();
   const timestamp = nowIso();
+  const steps = normalizeTaskSteps(input.steps);
   db.prepare(
     `INSERT INTO tasks (id, room_id, repo_id, title, description, paths, branch, status,
                         assignee_type, assignee_id, created_by_type, created_by_id, created_at, updated_at,
-                        client_task_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'todo', ?, ?, ?, ?, ?, ?, ?)`,
+                        client_task_id, steps_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'todo', ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     roomId,
@@ -1421,6 +1469,7 @@ export function createTask(roomId: string, input: NewTaskInput, creator: Princip
     timestamp,
     timestamp,
     input.clientTaskId ?? null,
+    JSON.stringify(steps),
   );
   return getTask(roomId, id)!;
 }
@@ -1501,6 +1550,7 @@ export function updateTaskFields(
     status: TaskStatus;
     assigneeType: PrincipalType | null;
     assigneeId: string | null;
+    steps: TaskStepInput[];
   }>,
 ): Task {
   const columns: Record<string, string> = {
@@ -1521,6 +1571,10 @@ export function updateTaskFields(
       const value = (patch as Record<string, unknown>)[key];
       values.push(value === undefined ? null : (value as string | null));
     }
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'steps') && patch.steps !== undefined) {
+    sets.push('steps_json = ?');
+    values.push(JSON.stringify(normalizeTaskSteps(patch.steps)));
   }
   sets.push('updated_at = ?');
   values.push(nowIso());

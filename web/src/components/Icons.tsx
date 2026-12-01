@@ -327,4 +327,38 @@ export const InfoIcon = (props: IconProps) => (
   </Icon>
 );
 
+export const ListChecksIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="m4 7 1.5 1.5L8.5 5.5M4 13l1.5 1.5L8.5 11.5M4 19l1.5 1.5L8.5 17.5" />
+    <path d="M12 7h8M12 13h8M12 19h8" />
+  </Icon>
+);
+
+export const MapGridIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20V6.5Z" />
+    <path d="M9 4v13.5M15 6.5V20" />
+  </Icon>
+);
+
+export const PlayIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <polygon points="6 4 20 12 6 20 6 4" />
+  </Icon>
+);
+
+export const Volume2Icon = (props: IconProps) => (
+  <Icon {...props}>
+    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+    <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+  </Icon>
+);
+
+export const VolumeXIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+    <path d="m22 9-6 6M16 9l6 6" />
+  </Icon>
+);
+
 

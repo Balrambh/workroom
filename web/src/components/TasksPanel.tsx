@@ -390,6 +390,17 @@ export function TasksPanel({
                         <LinkifyText text={task.description} />
                       </p>
                     ) : null}
+                    {(task.steps ?? []).length > 0 ? (
+                      <div className="task-steps-summary">
+                        {(() => {
+                          const doneCount = task.steps.filter((s) => s.status === 'done').length;
+                          const activeIdx = task.steps.findIndex((s) => s.status === 'in_progress');
+                          return activeIdx >= 0
+                            ? `Step ${activeIdx + 1}/${task.steps.length} in progress · ${task.steps[activeIdx].title}`
+                            : `${doneCount}/${task.steps.length} steps completed`;
+                        })()}
+                      </div>
+                    ) : null}
                     {paths.length > 0 ? (
                       <div className="path-chips">
                         {paths.map((path) => (

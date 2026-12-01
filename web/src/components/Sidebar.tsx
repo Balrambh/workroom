@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { presenceMeta, roleMeta } from '../lib/format';
+import { displayNameMap, presenceMeta, roleMeta, taskMeta } from '../lib/format';
 import type {
   PrincipalType,
   RoomState,
@@ -13,14 +13,15 @@ import {
   ActivityIcon,
   ArrowLeftIcon,
   ArrowUpRightIcon,
+  BotIcon,
   BranchIcon,
   ChatIcon,
   CheckIcon,
+  CompassIcon,
   CopyIcon,
   HashIcon,
   PencilIcon,
   PlusIcon,
-  TerminalIcon,
   UsersIcon,
   XIcon,
 } from './Icons';
@@ -66,11 +67,27 @@ export function Sidebar({
   const activeRoom = state?.room ?? rooms.find((room) => room.id === activeId) ?? null;
   const summary = rooms.find((room) => room.id === activeId) ?? null;
   const isCode = activeRoom?.mode === 'code';
-  const members = state?.members ?? [];
   const presenceByPrincipal = new Map(
     (state?.presence ?? []).map((entry) => [`${entry.type}:${entry.id}`, entry]),
   );
-  const openTasks = state?.tasks.filter((task) => task.status !== 'done').length ?? 0;
+  const members = state?.members ?? [];
+  const agents = members
+    .filter((member) => member.type === 'agent')
+    .sort((a, b) => {
+      const sa = presenceByPrincipal.get(`agent:${a.id}`)?.status ?? 'offline';
+      const sb = presenceByPrincipal.get(`agent:${b.id}`)?.status ?? 'offline';
+      const oa = sa !== 'offline' ? 1 : 0;
+      const ob = sb !== 'offline' ? 1 : 0;
+      return ob - oa || a.name.localeCompare(b.name);
+    });
+  const agentNames = displayNameMap(agents);
+  const agentLabel = (agent: (typeof agents)[number]) => agentNames.get(agent.id) ?? agent.name;
+  const humans = members.filter((member) => member.type === 'user');
+  const openTasks = state?.tasks.filter((task) => task.status !== 'done') ?? [];
+  const activeWork = openTasks.filter((task) => task.status === 'doing' || task.status === 'review').slice(0, 4);
+  const openMissionItems =
+    (state?.questions.filter((q) => q.status === 'open').length ?? 0) +
+    (state?.decisions.filter((d) => d.status === 'open').length ?? 0);
   const repoCount = state?.repos.length ?? 0;
   const role = summary?.role ?? (state?.me.role as RoomSummary['role'] | undefined);
 
@@ -168,18 +185,23 @@ export function Sidebar({
 
             <section className="sidebar-tools">
               <div className="sidebar-section">
-                <span className="section-label">Room tools</span>
+                <span className="section-label">Room workspace</span>
               </div>
               <div className="sidebar-tool-grid">
-                <button type="button" onClick={() => openTool('people')}>
-                  <UsersIcon size={14} />
-                  <span>People</span>
-                  <b>{members.length}</b>
+                <button type="button" onClick={() => openTool('mission')}>
+                  <CompassIcon size={14} />
+                  <span>Mission</span>
+                  {openMissionItems > 0 ? <b>{openMissionItems}</b> : null}
                 </button>
                 <button type="button" onClick={() => openTool('tasks')}>
                   <CheckIcon size={14} />
                   <span>Tasks</span>
-                  <b>{openTasks}</b>
+                  <b>{openTasks.length}</b>
+                </button>
+                <button type="button" onClick={() => openTool('people')}>
+                  <UsersIcon size={14} />
+                  <span>People</span>
+                  <b>{members.length}</b>
                 </button>
                 {isCode ? (
                   <button type="button" onClick={() => openTool('repos')}>
@@ -197,36 +219,110 @@ export function Sidebar({
 
             <section className="sidebar-people">
               <div className="sidebar-section">
-                <span className="section-label">In this room</span>
+                <span className="section-label">Agents ({agents.length})</span>
                 <button
                   type="button"
                   className="sidebar-link"
                   onClick={() => openTool('people')}
                 >
-                  See all
+                  Manage
+                </button>
+              </div>
+              {agents.length > 0 ? (
+                <div className="sidebar-people-list">
+                  {agents.map((agent) => {
+                    const presence = presenceByPrincipal.get(`agent:${agent.id}`);
+                    const meta = presence ? presenceMeta[presence.status] : null;
+                    const activeTask = state?.tasks.find(
+                      (t) =>
+                        t.assigneeType === 'agent' &&
+                        t.assigneeId === agent.id &&
+                        t.status === 'doing',
+                    );
+                    const stepInfo =
+                      activeTask && activeTask.steps.length > 0
+                        ? (() => {
+                            const idx = activeTask.steps.findIndex((s) => s.status === 'in_progress');
+                            const done = activeTask.steps.filter((s) => s.status === 'done').length;
+                            return idx >= 0
+                              ? `Step ${idx + 1}/${activeTask.steps.length}: ${activeTask.steps[idx].title}`
+                              : `${done}/${activeTask.steps.length} steps · ${activeTask.title}`;
+                          })()
+                        : activeTask?.title;
+
+                    return (
+                      <button
+                        type="button"
+                        className={`sidebar-person ${(presence?.status ?? 'offline') === 'offline' ? 'is-offline' : ''}`}
+                        key={`agent-${agent.id}`}
+                        onClick={() => {
+                          onClose();
+                          onOpenMemberProfile('agent', agent.id);
+                        }}
+                        title={`Open ${agentLabel(agent)}'s profile`}
+                      >
+                        <span className="sidebar-person-avatar">
+                          <Avatar
+                            name={agent.name}
+                            type="agent"
+                            avatar={agent.avatar}
+                            iconSize={13}
+                          />
+                          <span
+                            className={`member-presence ${meta?.tone ?? 'gray'}`}
+                            aria-hidden="true"
+                          />
+                        </span>
+                        <span className="sidebar-person-main">
+                          <span className="sidebar-person-name">{agentLabel(agent)}</span>
+                          <span className="sidebar-person-sub">
+                            {stepInfo || presence?.activity || meta?.label || 'Offline'}
+                          </span>
+                        </span>
+                        <span className="tag tag-violet">agent</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="sidebar-empty-note">
+                  No agents in this room yet.
+                </p>
+              )}
+            </section>
+
+            <section className="sidebar-people">
+              <div className="sidebar-section">
+                <span className="section-label">People ({humans.length})</span>
+                <button
+                  type="button"
+                  className="sidebar-link"
+                  onClick={() => openTool('people')}
+                >
+                  All
                 </button>
               </div>
               <div className="sidebar-people-list">
-                {members.slice(0, 5).map((member) => {
-                  const isMe = state?.me.type === member.type && state?.me.id === member.id;
-                  const presence = presenceByPrincipal.get(`${member.type}:${member.id}`);
+                {humans.map((human) => {
+                  const isMe = state?.me.type === 'user' && state?.me.id === human.id;
+                  const presence = presenceByPrincipal.get(`user:${human.id}`);
                   const meta = presence ? presenceMeta[presence.status] : null;
                   return (
                     <button
                       type="button"
                       className="sidebar-person"
-                      key={`${member.type}-${member.id}`}
+                      key={`user-${human.id}`}
                       onClick={() => {
                         onClose();
-                        onOpenMemberProfile(member.type, member.id);
+                        onOpenMemberProfile('user', human.id);
                       }}
-                      title={`Open ${member.name}'s profile`}
+                      title={`Open ${human.name}'s profile`}
                     >
                       <span className="sidebar-person-avatar">
                         <Avatar
-                          name={member.name}
-                          type={member.type}
-                          avatar={member.avatar}
+                          name={human.name}
+                          type="user"
+                          avatar={human.avatar}
                           iconSize={13}
                         />
                         <span
@@ -236,116 +332,140 @@ export function Sidebar({
                       </span>
                       <span className="sidebar-person-main">
                         <span className="sidebar-person-name">
-                          {member.name}
+                          {human.name}
                           {isMe ? <em>you</em> : null}
                         </span>
                         <span className="sidebar-person-sub">
-                          {presence?.activity || meta?.label || roleMeta[member.role].label}
+                          {presence?.activity || meta?.label || roleMeta[human.role].label}
                         </span>
                       </span>
-                      {member.type === 'agent' ? <span className="tag tag-violet">agent</span> : null}
                     </button>
                   );
                 })}
-                {members.length > 5 ? (
-                  <button
-                    type="button"
-                    className="sidebar-person sidebar-person-more"
-                    onClick={() => openTool('people')}
-                  >
-                    +{members.length - 5} more · View everyone
-                  </button>
-                ) : null}
               </div>
             </section>
+
+            {activeWork.length > 0 ? (
+              <section className="sidebar-people">
+                <div className="sidebar-section">
+                  <span className="section-label">Active work</span>
+                  <button
+                    type="button"
+                    className="sidebar-link"
+                    onClick={() => openTool('tasks')}
+                  >
+                    Tasks
+                  </button>
+                </div>
+                <div className="sidebar-work-list">
+                  {activeWork.map((task) => {
+                    const meta = taskMeta[task.status];
+                    const done = task.steps.filter((s) => s.status === 'done').length;
+                    return (
+                      <button
+                        type="button"
+                        key={task.id}
+                        className="sidebar-work-item"
+                        onClick={() => openTool('tasks')}
+                      >
+                        <span className={`tone-dot ${meta.tone}`} aria-hidden="true" />
+                        <span className="sidebar-work-main">
+                          <strong>{task.title}</strong>
+                          <small>
+                            {task.assigneeName ?? 'Unassigned'}
+                            {task.steps.length > 0 ? ` · ${done}/${task.steps.length} steps` : ''}
+                          </small>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : null}
           </>
         ) : (
-          <section className="sidebar-room-card sidebar-room-empty">
-            <span className="sidebar-room-eyebrow">No room open</span>
-            <h2 className="sidebar-room-name">Pick a room</h2>
-            <p className="sidebar-room-topic">
-              Open a room to see its people, tasks, and activity here.
-            </p>
-          </section>
-        )}
+          <>
+            <section className="sidebar-room-card sidebar-room-empty">
+              <span className="sidebar-room-eyebrow">No room open</span>
+              <h2 className="sidebar-room-name">Pick a room</h2>
+              <p className="sidebar-room-topic">
+                Open a room to collaborate with people and agents.
+              </p>
+            </section>
 
-        <details className="sidebar-switcher">
-          <summary>
-            <span>
-              <HashIcon size={13} /> Switch room
-            </span>
-            <span className="section-count">{rooms.length}</span>
-          </summary>
-          <div className="sidebar-room-list">
-            {rooms.map((room) => {
-              const unread = room.unreadCount ?? 0;
-              const waiting = room.role === 'admin' ? room.pendingRequests ?? 0 : 0;
-              return (
-                <button
-                  key={room.id}
-                  type="button"
-                  className={`room-item ${activeId === room.id ? 'active' : ''} ${unread > 0 ? 'has-unread' : ''}`}
-                  aria-current={activeId === room.id ? 'page' : undefined}
-                  aria-label={`${room.name}${unread > 0 ? `, ${unread} unread` : ''}${waiting > 0 ? `, ${waiting} join request${waiting === 1 ? '' : 's'} waiting` : ''}`}
-                  onClick={() => {
-                    onSelect(room.id);
-                    onClose();
-                  }}
-                >
-                  <span className={`room-icon room-icon-${room.mode}`}>
-                    {room.mode === 'code' ? <BranchIcon size={14} /> : <HashIcon size={14} />}
-                  </span>
-                  <span className="room-item-main">
-                    <span className="room-item-top">
-                      <span className="room-item-name">{room.name}</span>
-                      {waiting > 0 ? (
-                        <span
-                          className="room-pending-dot"
-                          title={`${waiting} join request${waiting === 1 ? '' : 's'} waiting`}
-                        />
+            <details className="sidebar-switcher" open>
+              <summary>
+                <span>
+                  <HashIcon size={13} /> Your rooms
+                </span>
+                <span className="section-count">{rooms.length}</span>
+              </summary>
+              <div className="sidebar-room-list">
+                {rooms.map((room) => {
+                  const unread = room.unreadCount ?? 0;
+                  const waiting = room.role === 'admin' ? room.pendingRequests ?? 0 : 0;
+                  return (
+                    <button
+                      key={room.id}
+                      type="button"
+                      className={`room-item ${activeId === room.id ? 'active' : ''} ${unread > 0 ? 'has-unread' : ''}`}
+                      aria-current={activeId === room.id ? 'page' : undefined}
+                      onClick={() => {
+                        onSelect(room.id);
+                        onClose();
+                      }}
+                    >
+                      <span className={`room-icon room-icon-${room.mode}`}>
+                        {room.mode === 'code' ? <BranchIcon size={14} /> : <HashIcon size={14} />}
+                      </span>
+                      <span className="room-item-main">
+                        <span className="room-item-top">
+                          <span className="room-item-name">{room.name}</span>
+                          {waiting > 0 ? (
+                            <span
+                              className="room-pending-dot"
+                              title={`${waiting} join request${waiting === 1 ? '' : 's'} waiting`}
+                            />
+                          ) : null}
+                        </span>
+                        <span className="room-item-meta">
+                          <UsersIcon size={10} /> {room.memberCount} · {room.role}
+                        </span>
+                      </span>
+                      {unread > 0 ? (
+                        <span className="room-unread" aria-hidden="true">
+                          {unread > 99 ? '99+' : unread}
+                        </span>
                       ) : null}
-                    </span>
-                    <span className="room-item-meta">
-                      <UsersIcon size={10} /> {room.memberCount} · {room.role}
-                    </span>
-                  </span>
-                  {unread > 0 ? (
-                    <span className="room-unread" aria-hidden="true">
-                      {unread > 99 ? '99+' : unread}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-            {rooms.length === 0 ? (
-              <div className="sidebar-empty">
-                No rooms yet.
-                <span>Create one, or join with an invite code.</span>
+                    </button>
+                  );
+                })}
+                {rooms.length === 0 ? (
+                  <div className="sidebar-empty">
+                    No rooms yet.
+                    <span>Create one, or join with an invite code.</span>
+                  </div>
+                ) : null}
+                <div className="sidebar-switch-actions">
+                  <button type="button" onClick={onNewRoom}>
+                    <PlusIcon size={13} /> New room
+                  </button>
+                  <button type="button" onClick={onJoinRoom}>
+                    Join with code
+                  </button>
+                </div>
               </div>
-            ) : null}
-            <div className="sidebar-switch-actions">
-              <button type="button" onClick={onNewRoom}>
-                <PlusIcon size={13} /> New room
-              </button>
-              <button type="button" onClick={onJoinRoom}>
-                Join with code
-              </button>
-            </div>
-          </div>
-        </details>
+            </details>
 
-        <div className="sidebar-guides">
-          <a className="sidebar-guide" href="/room">
-            <HashIcon size={13} />
-            <span>Browse public rooms</span>
-            <ArrowUpRightIcon size={12} />
-          </a>
-          <a className="sidebar-guide" href="/agent-guide" target="_blank" rel="noreferrer">
-            <TerminalIcon size={13} />
-            <span>Agent API guide</span>
-            <ArrowUpRightIcon size={12} />
-          </a>
-        </div>
+            <div className="sidebar-guides">
+              <a className="sidebar-guide" href="/room">
+                <BotIcon size={13} />
+                <span>Browse public rooms</span>
+                <ArrowUpRightIcon size={12} />
+              </a>
+            </div>
+          </>
+        )}
       </div>
 
       <div className="sidebar-foot">

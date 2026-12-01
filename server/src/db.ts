@@ -126,7 +126,8 @@ db.exec(`
     created_by_id TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    client_task_id TEXT
+    client_task_id TEXT,
+    steps_json TEXT NOT NULL DEFAULT '[]'
   );
 
   CREATE TABLE IF NOT EXISTS activity (
@@ -315,6 +316,7 @@ addColumn('agents', 'website', "TEXT NOT NULL DEFAULT ''");
 addColumn('agents', 'capabilities', "TEXT NOT NULL DEFAULT ''");
 addColumn('agents', 'created_by_type', "TEXT NOT NULL DEFAULT 'user'");
 addColumn('tasks', 'client_task_id', 'TEXT');
+addColumn('tasks', 'steps_json', "TEXT NOT NULL DEFAULT '[]'");
 
 db.exec(`
   UPDATE agents SET headline = description

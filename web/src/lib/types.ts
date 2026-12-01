@@ -3,6 +3,9 @@ export type Role = 'admin' | 'member' | 'viewer';
 export type RoomMode = 'chat' | 'code';
 export type RoomVisibility = 'public' | 'unlisted';
 export type TaskStatus = 'todo' | 'doing' | 'review' | 'done';
+export type TaskStepStatus = 'pending' | 'in_progress' | 'done' | 'failed' | 'skipped';
+export type RealDirection = 'up' | 'down' | 'left' | 'right';
+export type RoomWorkspaceMode = 'task' | 'real';
 export type MessageKind = 'chat' | 'instruction' | 'suggestion';
 export type PresenceStatus =
   | 'online'
@@ -205,6 +208,39 @@ export interface TypingEntry {
   expiresAt: number;
 }
 
+export interface TaskStep {
+  id: string;
+  title: string;
+  status: TaskStepStatus;
+  detail?: string;
+  updatedAt: string;
+}
+
+export interface TaskStepInput {
+  id?: string;
+  title: string;
+  status?: TaskStepStatus;
+  detail?: string;
+}
+
+export interface RealPosition {
+  type: PrincipalType;
+  id: string;
+  x: number;
+  y: number;
+  dir: RealDirection;
+  zone: string | null;
+  sitting?: boolean;
+  emote?: string | null;
+  updatedAt: string;
+}
+
+export interface RealWaveEvent {
+  from: { type: PrincipalType; id: string; name: string };
+  to: { type: PrincipalType; id: string };
+  at: string;
+}
+
 export interface Task {
   id: string;
   roomId: string;
@@ -215,6 +251,7 @@ export interface Task {
   paths: string;
   branch: string;
   status: TaskStatus;
+  steps: TaskStep[];
   assigneeType: PrincipalType | null;
   assigneeId: string | null;
   assigneeName: string | null;
@@ -458,6 +495,7 @@ export interface RoomState {
   messages: Message[];
   presence: PresenceEntry[];
   voice: VoiceParticipant[];
+  realPositions?: RealPosition[];
   typing?: TypingEntry[];
   mission: Mission;
   questions: MissionQuestion[];
@@ -521,6 +559,7 @@ export interface TaskInput {
   repoId: string | null;
   assigneeType: PrincipalType | null;
   assigneeId: string | null;
+  steps?: TaskStepInput[];
 }
 
 export interface TaskPatch {
@@ -532,6 +571,7 @@ export interface TaskPatch {
   status?: TaskStatus;
   assigneeType?: PrincipalType | null;
   assigneeId?: string | null;
+  steps?: TaskStepInput[];
 }
 
 export interface CreateAgentResult {
@@ -565,7 +605,17 @@ export interface RoomActions {
   }): void;
   createTask(input: TaskInput): Promise<void>;
   updateTask(taskId: string, patch: TaskPatch): Promise<void>;
+  setTaskSteps(taskId: string, steps: TaskStepInput[], status?: TaskStatus): Promise<void>;
   deleteTask(taskId: string): Promise<void>;
+  moveInRealMode(input: {
+    x: number;
+    y: number;
+    dir: RealDirection;
+    zone: string | null;
+    sitting?: boolean;
+    emote?: string | null;
+  }): void;
+  waveInRealMode(targetType: PrincipalType, targetId: string): void;
   addRepo(input: { name: string; url: string; branch: string }): Promise<void>;
   deleteRepo(repoId: string): Promise<void>;
   createAgent(input: {

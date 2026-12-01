@@ -308,3 +308,46 @@ test('task queries filter, paginate, search, and dedupe by client id', () => {
   assert.equal(store.findTaskByClientId(room.id, 'user', guest.id, 'job-1'), undefined);
   assert.equal(login.clientTaskId, 'job-1');
 });
+
+test('task steps persist and update cleanly per task', () => {
+  const room = store.createRoom('Steps Room', 'Track agent steps', 'code', ownerPrincipal, 'public');
+
+  const task = store.createTask(
+    room.id,
+    {
+      title: 'Implement auth refresh',
+      description: 'Four-step agent job',
+      paths: 'src/auth.ts',
+      branch: 'feat/refresh',
+      repoId: null,
+      assigneeType: null,
+      assigneeId: null,
+      steps: [
+        { title: 'Audit token expiry', status: 'done' },
+        { title: 'Update refresh endpoint', status: 'in_progress', detail: 'Editing routes.ts' },
+        { title: 'Add unit test', status: 'pending' },
+        { title: 'Verify build', status: 'pending' },
+      ],
+    },
+    ownerPrincipal,
+  );
+
+  assert.equal(task.steps.length, 4);
+  assert.equal(task.steps[0].status, 'done');
+  assert.equal(task.steps[1].status, 'in_progress');
+  assert.equal(task.steps[1].detail, 'Editing routes.ts');
+
+  const updated = store.updateTaskFields(room.id, task.id, {
+    status: 'doing',
+    steps: [
+      { id: task.steps[0].id, title: task.steps[0].title, status: 'done' },
+      { id: task.steps[1].id, title: task.steps[1].title, status: 'done' },
+      { id: task.steps[2].id, title: task.steps[2].title, status: 'in_progress' },
+      { id: task.steps[3].id, title: task.steps[3].title, status: 'pending' },
+    ],
+  });
+
+  assert.equal(updated.status, 'doing');
+  assert.equal(updated.steps[1].status, 'done');
+  assert.equal(updated.steps[2].status, 'in_progress');
+});
