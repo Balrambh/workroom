@@ -13,21 +13,20 @@ import type {
 } from '../lib/types';
 import {
   computeSpatialAudio,
-  DEV_WORKSTATIONS,
+  findNearestWalkable,
   findTilePath,
+  getLobbyById,
   isChairTile,
   isWalkable,
+  LOBBIES,
   MAP_COLS,
-  MAP_PROPS,
   MAP_ROWS,
-  MAP_ZONES,
-  MEETING_SEATS,
   nearestInteractiveObject,
   PROXIMITY_RADIUS,
   TILE_SIZE,
   zoneAt,
 } from '../lib/realMap';
-import type { InteractiveObjectId, MapProp } from '../lib/realMap';
+import type { FloorStyle, InteractiveObjectId, LobbyMap, MapProp } from '../lib/realMap';
 import { presenceMeta, taskMeta, timeAgo } from '../lib/format';
 import { Avatar } from './Avatar';
 import {
@@ -94,11 +93,52 @@ function hashColor(id: string): string {
   return SHIRT_PALETTE[Math.abs(h) % SHIRT_PALETTE.length];
 }
 
-function defaultAgentSpot(agentIndex: number, status: PresenceEntry['status']) {
+function defaultAgentSpot(agentIndex: number, status: PresenceEntry['status'], lobby: LobbyMap) {
   if (status === 'reviewing') {
-    return MEETING_SEATS[agentIndex % MEETING_SEATS.length];
+    return lobby.meetingSeats[agentIndex % lobby.meetingSeats.length];
   }
-  return DEV_WORKSTATIONS[agentIndex % DEV_WORKSTATIONS.length];
+  return lobby.workstations[agentIndex % lobby.workstations.length];
+}
+
+const WALK_SPEED = 5.2;
+const RUN_SPEED = 7.6;
+const CLICK_SPEED = 9;
+const MAX_SUBSTEP = 0.1;
+
+/**
+ * Moves a position by (dx, dy) in collision-safe sub-steps with axis sliding.
+ * A position that fails collision is never committed, so the avatar can't
+ * clip through a wall corner and get "unstuck" on the wrong side of it.
+ * Returns how much of the intended motion was actually taken (0..1).
+ */
+function slideMove(
+  pos: { x: number; y: number },
+  dx: number,
+  dy: number,
+  lobby: LobbyMap,
+): number {
+  const total = Math.hypot(dx, dy);
+  if (total < 1e-6) return 1;
+  const steps = Math.max(1, Math.ceil(total / MAX_SUBSTEP));
+  const sx = dx / steps;
+  const sy = dy / steps;
+  let taken = 0;
+  for (let i = 0; i < steps; i += 1) {
+    if (isWalkable(pos.x + sx, pos.y + sy, lobby)) {
+      pos.x += sx;
+      pos.y += sy;
+      taken += 1;
+    } else if (isWalkable(pos.x + sx, pos.y, lobby)) {
+      pos.x += sx;
+      taken += 1;
+    } else if (isWalkable(pos.x, pos.y + sy, lobby)) {
+      pos.y += sy;
+      taken += 1;
+    } else {
+      break;
+    }
+  }
+  return taken / steps;
 }
 
 function drawRoundedRect(
@@ -122,6 +162,16 @@ function drawProp(
   const py = prop.y * TILE_SIZE;
   const pw = prop.w * TILE_SIZE;
   const ph = prop.h * TILE_SIZE;
+
+  // Soft 2.5D ambient drop shadow for solid furniture & walls
+  if (prop.solid && prop.kind !== 'wall') {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+    drawRoundedRect(ctx, px + 3, py + 7, pw - 4, ph - 4, 6);
+    ctx.fill();
+  } else if (prop.kind === 'wall') {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.fillRect(px, py + ph, pw, 6);
+  }
 
   switch (prop.kind) {
     case 'rug': {
@@ -455,6 +505,10 @@ export function RealModeView({
   const [activeObject, setActiveObject] = useState<InteractiveObjectId | null>(null);
   const [selectedPerson, setSelectedPerson] = useState<{ type: PrincipalType; id: string } | null>(null);
   const [showLocate, setShowLocate] = useState(false);
+  const [activeLobbyId, setActiveLobbyId] = useState<string>(LOBBIES[0].id);
+  const activeLobby = useMemo(() => getLobbyById(activeLobbyId), [activeLobbyId]);
+  const activeLobbyRef = useRef<LobbyMap>(activeLobby);
+  activeLobbyRef.current = activeLobby;
 
   const myServerPos = useMemo(
     () =>
@@ -506,6 +560,15 @@ export function RealModeView({
   voiceRef.current = voice;
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
+  // Camera that produced the pixels currently on screen; click hit-testing uses
+  // exactly this instead of re-deriving a camera that may have drifted.
+  const viewRef = useRef<{
+    z: number;
+    camX: number;
+    camY: number;
+    logicalW: number;
+    logicalH: number;
+  } | null>(null);
   const spatialAudioRef = useRef(spatialAudio);
   spatialAudioRef.current = spatialAudio;
 
@@ -576,7 +639,7 @@ export function RealModeView({
           sitting = Boolean(serverPos.sitting);
           emote = serverPos.emote ?? null;
         } else if (member.type === 'agent') {
-          const spot = defaultAgentSpot(agentIdx, status);
+          const spot = defaultAgentSpot(agentIdx, status, activeLobbyRef.current);
           x = spot.x;
           y = spot.y;
           dir = spot.dir;
@@ -607,7 +670,7 @@ export function RealModeView({
         x,
         y,
         dir,
-        zone: zoneAt(x, y)?.id ?? null,
+        zone: zoneAt(x, y, activeLobbyRef.current)?.id ?? null,
         sitting,
         emote,
         status,
@@ -647,7 +710,7 @@ export function RealModeView({
         sitting: local.sitting,
         emote: emote ?? '',
       };
-      const z = zoneAt(local.x, local.y)?.id ?? null;
+      const z = zoneAt(local.x, local.y, activeLobbyRef.current)?.id ?? null;
       actions.moveInRealMode({
         x: Math.round(local.x * 10) / 10,
         y: Math.round(local.y * 10) / 10,
@@ -694,7 +757,7 @@ export function RealModeView({
         return;
       }
       if (key === 'x' || key === 'e') {
-        const near = nearestInteractiveObject(localPosRef.current.x, localPosRef.current.y);
+        const near = nearestInteractiveObject(localPosRef.current.x, localPosRef.current.y, activeLobbyRef.current);
         if (near?.interactiveId) {
           event.preventDefault();
           setActiveObject((curr) => (curr === near.interactiveId ? null : near.interactiveId!));
@@ -702,7 +765,7 @@ export function RealModeView({
         return;
       }
       if (key === 'c') {
-        if (isChairTile(localPosRef.current.x, localPosRef.current.y)) {
+        if (isChairTile(localPosRef.current.x, localPosRef.current.y, activeLobbyRef.current)) {
           localPosRef.current.sitting = !localPosRef.current.sitting;
           syncPositionToServer(true);
         }
@@ -718,29 +781,44 @@ export function RealModeView({
         return;
       }
 
-      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(key)) {
-        if (key.startsWith('arrow')) event.preventDefault();
-        keysPressedRef.current.add(key);
+      const code = event.code;
+      const moveCodes = new Set([
+        'KeyW',
+        'KeyA',
+        'KeyS',
+        'KeyD',
+        'ArrowUp',
+        'ArrowDown',
+        'ArrowLeft',
+        'ArrowRight',
+        'ShiftLeft',
+        'ShiftRight',
+      ]);
+      if (moveCodes.has(code)) {
+        if (code.startsWith('Arrow')) event.preventDefault();
+        keysPressedRef.current.add(code);
         pathQueueRef.current = [];
         targetTileRef.current = null;
       }
     };
 
     const onKeyUp = (event: KeyboardEvent) => {
-      keysPressedRef.current.delete(event.key.toLowerCase());
+      keysPressedRef.current.delete(event.code);
     };
 
-    const onBlur = () => {
+    const clearKeys = () => {
       keysPressedRef.current.clear();
     };
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onBlur);
+    window.addEventListener('blur', clearKeys);
+    document.addEventListener('visibilitychange', clearKeys);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('blur', clearKeys);
+      document.removeEventListener('visibilitychange', clearKeys);
     };
   }, [syncPositionToServer]);
 
@@ -752,14 +830,14 @@ export function RealModeView({
       const me = avatars.find((a) => a.isMe);
       if (!me) return;
 
-      const z = zoneAt(me.x, me.y)?.id ?? null;
+      const z = zoneAt(me.x, me.y, activeLobbyRef.current)?.id ?? null;
       setHudZoneId((prev) => (prev === z ? prev : z));
-      setNearbyObjectProp(nearestInteractiveObject(me.x, me.y));
+      setNearbyObjectProp(nearestInteractiveObject(me.x, me.y, activeLobbyRef.current));
 
       const nearby: RenderAvatar[] = [];
       for (const other of avatars) {
         if (other.isMe) continue;
-        const res = computeSpatialAudio(me, other);
+        const res = computeSpatialAudio(me, other, activeLobbyRef.current);
         if (res.inRange) nearby.push(other);
       }
       setNearbyPeople(nearby);
@@ -774,7 +852,7 @@ export function RealModeView({
           if (!match) {
             volumes[vp.peerId] = 0;
           } else {
-            volumes[vp.peerId] = computeSpatialAudio(me, match).gain;
+            volumes[vp.peerId] = computeSpatialAudio(me, match, activeLobbyRef.current).gain;
           }
         }
         onSpatialVolumesChange(volumes);
@@ -783,84 +861,106 @@ export function RealModeView({
     return () => window.clearInterval(timer);
   }, [buildAvatars, onSpatialVolumesChange]);
 
-  // Main 60fps canvas animation & physics loop
+  // Main 60fps canvas animation & physics loop.
+  // Runs for the lifetime of the view: the callbacks it needs are read through
+  // refs so a re-render never tears down/restarts the loop (which used to reset
+  // the frame clock and produce a negative dt, moving avatars backwards).
+  const buildAvatarsRef = useRef(buildAvatars);
+  buildAvatarsRef.current = buildAvatars;
+  const syncPositionRef = useRef(syncPositionToServer);
+  syncPositionRef.current = syncPositionToServer;
+
   useEffect(() => {
     let rafId = 0;
-    let lastTime = performance.now();
+    let lastTime = 0;
 
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const dt = Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
       lastTime = now;
 
       // Update local movement
+      const lobby = activeLobbyRef.current;
       const keys = keysPressedRef.current;
       let vx = 0;
       let vy = 0;
-      if (keys.has('w') || keys.has('arrowup')) vy -= 1;
-      if (keys.has('s') || keys.has('arrowdown')) vy += 1;
-      if (keys.has('a') || keys.has('arrowleft')) vx -= 1;
-      if (keys.has('d') || keys.has('arrowright')) vx += 1;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) vy -= 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) vy += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) vx -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) vx += 1;
 
-      const speed = keys.has('shift') ? 6.8 : 4.4;
+      const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? RUN_SPEED : WALK_SPEED;
       const local = localPosRef.current;
+
+      // Safety net only: sub-stepped collision keeps the avatar out of geometry,
+      // but if it ever starts inside it, snap to the truly nearest walkable spot
+      // and cancel motion rather than sliding to the far side of a wall.
+      if (!isWalkable(local.x, local.y, lobby)) {
+        const safe = findNearestWalkable(local.x, local.y, lobby);
+        local.x = safe.x;
+        local.y = safe.y;
+        pathQueueRef.current = [];
+        targetTileRef.current = null;
+        syncPositionRef.current(true);
+      }
 
       if (vx !== 0 || vy !== 0) {
         const len = Math.hypot(vx, vy);
-        const nx = local.x + (vx / len) * speed * dt;
-        const ny = local.y + (vy / len) * speed * dt;
-
         if (Math.abs(vx) >= Math.abs(vy)) {
           local.dir = vx > 0 ? 'right' : 'left';
         } else {
           local.dir = vy > 0 ? 'down' : 'up';
         }
-
-        const canX = isWalkable(nx, local.y);
-        const canY = isWalkable(local.x, ny);
-        if (canX) local.x = nx;
-        if (canY) local.y = ny;
-        local.sitting = isChairTile(local.x, local.y);
-        syncPositionToServer(false);
+        slideMove(local, ((vx / len) * speed) * dt, ((vy / len) * speed) * dt, lobby);
+        local.sitting = isChairTile(local.x, local.y, lobby);
+        syncPositionRef.current(false);
       } else if (pathQueueRef.current.length > 0) {
-        const nextTile = pathQueueRef.current[0];
-        const dx = nextTile.x - local.x;
-        const dy = nextTile.y - local.y;
+        const waypoint = pathQueueRef.current[0];
+        const dx = waypoint.x - local.x;
+        const dy = waypoint.y - local.y;
         const dist = Math.hypot(dx, dy);
-        const step = 5.0 * dt;
+        const step = CLICK_SPEED * dt;
+
         if (dist <= step) {
-          local.x = nextTile.x;
-          local.y = nextTile.y;
-          pathQueueRef.current.shift();
-          if (pathQueueRef.current.length === 0) {
-            targetTileRef.current = null;
-            local.sitting = isChairTile(local.x, local.y);
-            syncPositionToServer(true);
-          } else {
-            syncPositionToServer(false);
+          // Land exactly on the waypoint when legal; every hop was LOS-validated.
+          if (isWalkable(waypoint.x, waypoint.y, lobby)) {
+            local.x = waypoint.x;
+            local.y = waypoint.y;
+            pathQueueRef.current.shift();
+          } else if (slideMove(local, dx, dy, lobby) === 0) {
+            pathQueueRef.current = [];
           }
         } else {
-          local.x += (dx / dist) * step;
-          local.y += (dy / dist) * step;
-          if (Math.abs(dx) >= Math.abs(dy)) local.dir = dx > 0 ? 'right' : 'left';
-          else local.dir = dy > 0 ? 'down' : 'up';
+          const ratio = slideMove(local, (dx / dist) * step, (dy / dist) * step, lobby);
+          // Blocked mid-hop: stop cleanly instead of grinding until the unstuck
+          // guard fires and makes it look like the avatar walked off elsewhere.
+          if (ratio === 0) pathQueueRef.current = [];
+        }
+
+        if (Math.abs(dx) >= Math.abs(dy)) local.dir = dx > 0 ? 'right' : 'left';
+        else local.dir = dy > 0 ? 'down' : 'up';
+
+        if (pathQueueRef.current.length === 0) {
+          targetTileRef.current = null;
+          local.sitting = isChairTile(local.x, local.y, lobby);
+          syncPositionRef.current(true);
+        } else {
           local.sitting = false;
-          syncPositionToServer(false);
+          syncPositionRef.current(false);
         }
       }
 
       // Render main map canvas
       const canvas = canvasRef.current;
-      const container = containerRef.current;
-      if (canvas && container) {
-        const rect = container.getBoundingClientRect();
+      if (canvas) {
+        const rect = canvas.getBoundingClientRect();
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const w = Math.max(300, Math.floor(rect.width));
-        const h = Math.max(240, Math.floor(rect.height));
-        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-          canvas.width = Math.floor(w * dpr);
-          canvas.height = Math.floor(h * dpr);
-          canvas.style.width = `${w}px`;
-          canvas.style.height = `${h}px`;
+        const w = Math.max(300, rect.width);
+        const h = Math.max(240, rect.height);
+        const targetW = Math.round(w * dpr);
+        const targetH = Math.round(h * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
         }
 
         const ctx = canvas.getContext('2d');
@@ -886,6 +986,8 @@ export function RealModeView({
           if (viewWorldH >= worldH) camY = -(viewWorldH - worldH) / 2;
           else camY = Math.max(-24, Math.min(worldH - viewWorldH + 24, camY));
 
+          viewRef.current = { z, camX, camY, logicalW: w, logicalH: h };
+
           ctx.save();
           ctx.scale(z, z);
           ctx.translate(-camX, -camY);
@@ -895,8 +997,8 @@ export function RealModeView({
           ctx.fillRect(0, 0, worldW, worldH);
 
           // Zones
-          const myZone = zoneAt(local.x, local.y);
-          for (const zone of MAP_ZONES) {
+          const myZone = zoneAt(local.x, local.y, lobby);
+          for (const zone of lobby.zones) {
             const zx = zone.x1 * TILE_SIZE;
             const zy = zone.y1 * TILE_SIZE;
             const zw = (zone.x2 - zone.x1 + 1) * TILE_SIZE;
@@ -953,11 +1055,24 @@ export function RealModeView({
             ctx.restore();
           }
 
-          // Click-to-move target marker
+          // Click-to-move path & target marker
+          if (pathQueueRef.current.length > 0) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(94, 234, 212, 0.35)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(mePxX, mePxY);
+            for (const pt of pathQueueRef.current) {
+              ctx.lineTo((pt.x + 0.5) * TILE_SIZE, (pt.y + 0.5) * TILE_SIZE);
+            }
+            ctx.stroke();
+            ctx.restore();
+          }
           if (targetTileRef.current) {
-            const tx = targetTileRef.current.x * TILE_SIZE + TILE_SIZE / 2;
-            const ty = targetTileRef.current.y * TILE_SIZE + TILE_SIZE / 2;
-            ctx.strokeStyle = 'rgba(94, 234, 212, 0.7)';
+            const tx = (targetTileRef.current.x + 0.5) * TILE_SIZE;
+            const ty = (targetTileRef.current.y + 0.5) * TILE_SIZE;
+            ctx.strokeStyle = 'rgba(94, 234, 212, 0.75)';
             ctx.lineWidth = 1.6;
             ctx.beginPath();
             ctx.arc(tx, ty, 8, 0, Math.PI * 2);
@@ -965,8 +1080,8 @@ export function RealModeView({
           }
 
           // Props & Interactive Objects
-          const nearObj = nearestInteractiveObject(local.x, local.y);
-          for (const prop of MAP_PROPS) {
+          const nearObj = nearestInteractiveObject(local.x, local.y, lobby);
+          for (const prop of lobby.props) {
             drawProp(ctx, prop, Boolean(nearObj && nearObj.id === prop.id));
           }
 
@@ -990,7 +1105,7 @@ export function RealModeView({
           }
 
           // Avatars sorted by Y so lower characters overlap naturally
-          const avatars = buildAvatars().sort((a, b) => a.y - b.y);
+          const avatars = buildAvatarsRef.current().sort((a, b) => a.y - b.y);
           const nowEpoch = Date.now();
           for (const avatar of avatars) {
             drawAvatar(ctx, avatar, nowEpoch);
@@ -1011,7 +1126,7 @@ export function RealModeView({
               mctx.fillStyle = '#090e14';
               mctx.fillRect(0, 0, mw, mh);
 
-              for (const zone of MAP_ZONES) {
+              for (const zone of lobby.zones) {
                 mctx.fillStyle = zone.private ? 'rgba(167, 139, 250, 0.14)' : 'rgba(255, 255, 255, 0.04)';
                 mctx.fillRect(
                   zone.x1 * sx,
@@ -1021,7 +1136,7 @@ export function RealModeView({
                 );
               }
               mctx.fillStyle = '#263445';
-              for (const prop of MAP_PROPS) {
+              for (const prop of lobby.props) {
                 if (prop.kind === 'wall' || prop.kind === 'desk' || prop.kind === 'table') {
                   mctx.fillRect(prop.x * sx, prop.y * sy, prop.w * sx, prop.h * sy);
                 }
@@ -1046,46 +1161,65 @@ export function RealModeView({
 
     rafId = window.requestAnimationFrame(frame);
     return () => window.cancelAnimationFrame(rafId);
-  }, [buildAvatars, syncPositionToServer]);
+  }, []);
 
   function walkToTile(tx: number, ty: number) {
-    if (!isWalkable(tx, ty)) return;
-    const path = findTilePath(localPosRef.current.x, localPosRef.current.y, tx, ty);
+    const lobby = activeLobbyRef.current;
+    const path = findTilePath(localPosRef.current.x, localPosRef.current.y, tx, ty, lobby);
     if (path.length > 0) {
       pathQueueRef.current = path;
-      targetTileRef.current = { x: tx, y: ty };
+      targetTileRef.current = path[path.length - 1];
     }
   }
 
   function handleCanvasClick(event: React.MouseEvent<HTMLCanvasElement>) {
     const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
+    if (!canvas) return;
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== canvas) {
+      document.activeElement.blur();
+    }
 
     const rect = canvas.getBoundingClientRect();
     const clickX = event.clientX - rect.left;
     const clickY = event.clientY - rect.top;
 
-    const z = zoomRef.current;
-    const w = rect.width;
-    const h = rect.height;
-    const worldW = MAP_COLS * TILE_SIZE;
-    const worldH = MAP_ROWS * TILE_SIZE;
-    const local = localPosRef.current;
-    const mePxX = (local.x + 0.5) * TILE_SIZE;
-    const mePxY = (local.y + 0.5) * TILE_SIZE;
+    // Hit-test against the exact camera that drew the pixels the user clicked.
+    // Fall back to deriving it only if no frame has rendered yet.
+    const view = viewRef.current;
+    let z: number;
+    let camX: number;
+    let camY: number;
+    let scaleX = 1;
+    let scaleY = 1;
+    if (view) {
+      z = view.z;
+      camX = view.camX;
+      camY = view.camY;
+      // The canvas backing store is sized from logical w/h, then CSS-stretched
+      // to the element box. Undo that stretch so clicks map 1:1 to the bitmap.
+      if (rect.width > 0) scaleX = view.logicalW / rect.width;
+      if (rect.height > 0) scaleY = view.logicalH / rect.height;
+    } else {
+      z = zoomRef.current;
+      const w = Math.max(300, rect.width);
+      const h = Math.max(240, rect.height);
+      const worldW = MAP_COLS * TILE_SIZE;
+      const worldH = MAP_ROWS * TILE_SIZE;
+      const local = localPosRef.current;
+      const mePxX = (local.x + 0.5) * TILE_SIZE;
+      const mePxY = (local.y + 0.5) * TILE_SIZE;
+      const viewWorldW = w / z;
+      const viewWorldH = h / z;
+      camX = mePxX - viewWorldW / 2;
+      camY = mePxY - viewWorldH / 2;
+      if (viewWorldW >= worldW) camX = -(viewWorldW - worldW) / 2;
+      else camX = Math.max(-24, Math.min(worldW - viewWorldW + 24, camX));
+      if (viewWorldH >= worldH) camY = -(viewWorldH - worldH) / 2;
+      else camY = Math.max(-24, Math.min(worldH - viewWorldH + 24, camY));
+    }
 
-    const viewWorldW = w / z;
-    const viewWorldH = h / z;
-    let camX = mePxX - viewWorldW / 2;
-    let camY = mePxY - viewWorldH / 2;
-    if (viewWorldW >= worldW) camX = -(viewWorldW - worldW) / 2;
-    else camX = Math.max(-24, Math.min(worldW - viewWorldW + 24, camX));
-    if (viewWorldH >= worldH) camY = -(viewWorldH - worldH) / 2;
-    else camY = Math.max(-24, Math.min(worldH - viewWorldH + 24, camY));
-
-    const worldClickX = clickX / z + camX;
-    const worldClickY = clickY / z + camY;
+    const worldClickX = (clickX * scaleX) / z + camX;
+    const worldClickY = (clickY * scaleY) / z + camY;
     const tileX = Math.floor(worldClickX / TILE_SIZE);
     const tileY = Math.floor(worldClickY / TILE_SIZE);
 
@@ -1103,7 +1237,7 @@ export function RealModeView({
     }
 
     // 2. Check if user clicked an interactive object
-    const clickedProp = MAP_PROPS.find(
+    const clickedProp = activeLobbyRef.current.props.find(
       (p) =>
         p.interactiveId &&
         tileX >= p.x &&
@@ -1114,17 +1248,19 @@ export function RealModeView({
     if (clickedProp?.interactiveId) {
       setSelectedPerson(null);
       setActiveObject(clickedProp.interactiveId);
-      // Also walk near it if not close
+      // Also walk up to it (or as close as its geometry allows)
       const standY = Math.min(MAP_ROWS - 2, clickedProp.y + clickedProp.h);
       const standX = clickedProp.x + Math.floor(clickedProp.w / 2);
-      if (isWalkable(standX, standY)) walkToTile(standX, standY);
+      walkToTile(standX, standY);
       return;
     }
 
-    // 3. Otherwise walk to clicked tile
+    // 3. Otherwise walk straight/diagonally to the exact clicked spot
     setSelectedPerson(null);
     setActiveObject(null);
-    walkToTile(tileX, tileY);
+    const exactX = Math.max(1, Math.min(MAP_COLS - 2, worldClickX / TILE_SIZE - 0.5));
+    const exactY = Math.max(1, Math.min(MAP_ROWS - 2, worldClickY / TILE_SIZE - 0.5));
+    walkToTile(exactX, exactY);
   }
 
   function handleMinimapClick(event: React.MouseEvent<HTMLCanvasElement>) {
@@ -1156,7 +1292,7 @@ export function RealModeView({
       { x: Math.round(target.x), y: Math.round(target.y) - 1 },
     ];
     for (const c of candidates) {
-      if (isWalkable(c.x, c.y)) {
+      if (isWalkable(c.x, c.y, activeLobbyRef.current)) {
         walkToTile(c.x, c.y);
         setShowLocate(false);
         return;
@@ -1164,7 +1300,7 @@ export function RealModeView({
     }
   }
 
-  const currentZone = MAP_ZONES.find((z) => z.id === hudZoneId) ?? null;
+  const currentZone = activeLobby.zones.find((z) => z.id === hudZoneId) ?? null;
   const selectedMember = selectedPerson
     ? state.members.find((m) => m.type === selectedPerson.type && m.id === selectedPerson.id) ?? null
     : null;
@@ -1181,6 +1317,21 @@ export function RealModeView({
   const openQuestions = state.questions.filter((q) => q.status === 'open');
   const activeTasks = state.tasks.filter((t) => t.status !== 'done');
 
+  function switchLobby(lobbyId: string) {
+    const next = getLobbyById(lobbyId);
+    setActiveLobbyId(next.id);
+    activeLobbyRef.current = next;
+    pathQueueRef.current = [];
+    targetTileRef.current = null;
+    localPosRef.current.x = next.spawn.x;
+    localPosRef.current.y = next.spawn.y;
+    localPosRef.current.sitting = false;
+    setActiveObject(null);
+    setSelectedPerson(null);
+    setHudZoneId(zoneAt(next.spawn.x, next.spawn.y, next)?.id ?? null);
+    syncPositionToServer(true);
+  }
+
   return (
     <div className="rm-root">
       <div className="rm-stage" ref={containerRef}>
@@ -1192,6 +1343,24 @@ export function RealModeView({
 
         {/* Top-left Gather Zone & Nearby HUD */}
         <div className="rm-hud-tl">
+          <div className="rm-lobby-switcher" role="tablist" aria-label="Real Mode Lobbies">
+            {LOBBIES.map((lobby) => (
+              <button
+                key={lobby.id}
+                type="button"
+                role="tab"
+                aria-selected={lobby.id === activeLobby.id}
+                className={`rm-lobby-pill ${lobby.id === activeLobby.id ? 'is-active' : ''}`}
+                style={{ '--lobby-accent': lobby.accentColor } as React.CSSProperties}
+                title={lobby.subtitle}
+                onClick={() => switchLobby(lobby.id)}
+              >
+                <span className="rm-lobby-dot" aria-hidden="true" />
+                <span>{lobby.name}</span>
+              </button>
+            ))}
+          </div>
+
           <div className={`rm-zone-badge ${currentZone?.private ? 'is-private' : ''}`}>
             <span className="rm-zone-dot" aria-hidden="true" />
             <span>{currentZone ? currentZone.label : 'Hallway'}</span>
