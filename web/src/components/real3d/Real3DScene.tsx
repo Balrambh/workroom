@@ -4,15 +4,16 @@ import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { MAP_COLS, MAP_ROWS } from '../../lib/realMap';
 import type { LobbyMap, MapProp } from '../../lib/realMap';
+import { Avatar3D } from './Avatar3D';
+import type { Avatar3DData } from './Avatar3D';
+import { PropMesh } from './propMeshes';
 
-const WALL_H = 1.25;
+// Interior walls stay below avatar head height so characters never fully
+// disappear behind a partition from the isometric camera.
+const WALL_H = 1.05;
 const CENTER_X = MAP_COLS / 2;
 const CENTER_Z = MAP_ROWS / 2;
 const ISO_DIR = new THREE.Vector3(1, 1.1, 1).normalize();
-
-interface LoosePosRef {
-  current: { x: number; y: number };
-}
 
 /** Fits the whole 36x24 floor in an isometric orthographic frame. */
 function CameraRig({ zoom }: { zoom: number }) {
@@ -178,8 +179,8 @@ function Openings({ lobby }: { lobby: LobbyMap }) {
         if (prop.kind === 'window') {
           const horizontal = prop.w >= prop.h;
           const nearEdge = prop.x + prop.w >= MAP_COLS || prop.y + prop.h >= MAP_ROWS;
-          const paneH = nearEdge ? 0.4 : 0.95;
-          const paneY = nearEdge ? 0.24 : 0.72;
+          const paneH = nearEdge ? 0.4 : 0.72;
+          const paneY = nearEdge ? 0.24 : 0.58;
           const width = horizontal ? prop.w - 0.1 : 0.18;
           const depth = horizontal ? 0.18 : prop.h - 0.1;
           return (
@@ -212,13 +213,13 @@ function Openings({ lobby }: { lobby: LobbyMap }) {
           return (
             <mesh
               key={prop.id}
-              position={[prop.x + prop.w / 2, 0.575, prop.y + prop.h / 2]}
+              position={[prop.x + prop.w / 2, 0.46, prop.y + prop.h / 2]}
               material={mats.partition}
             >
               <boxGeometry
                 args={[
                   horizontal ? prop.w - 0.08 : 0.1,
-                  1.15,
+                  0.92,
                   horizontal ? 0.1 : prop.h - 0.08,
                 ]}
               />
@@ -244,30 +245,79 @@ function Openings({ lobby }: { lobby: LobbyMap }) {
   );
 }
 
-function PlayerMarker({ localPosRef }: { localPosRef: LoosePosRef }) {
-  const group = useRef<THREE.Group>(null);
-
-  useFrame(() => {
-    const pos = localPosRef.current;
-    if (group.current) group.current.position.set(pos.x + 0.5, 0, pos.y + 0.5);
-  });
+function PropsLayer({
+  lobby,
+  highlightedPropId,
+  onPropClick,
+}: {
+  lobby: LobbyMap;
+  highlightedPropId?: string | null;
+  onPropClick?: (prop: MapProp) => void;
+}) {
+  const { gl } = useThree();
 
   return (
-    <group ref={group}>
-      <mesh position={[0, 0.62, 0]} castShadow>
-        <capsuleGeometry args={[0.26, 0.66, 4, 10]} />
-        <meshStandardMaterial
-          color="#3ddc97"
-          emissive="#1f9e6b"
-          emissiveIntensity={0.55}
-          roughness={0.45}
-          metalness={0.15}
-        />
-      </mesh>
-      <mesh position={[0, 0.035, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.34, 0.46, 28]} />
-        <meshBasicMaterial color="#3ddc97" transparent opacity={0.7} side={THREE.DoubleSide} />
-      </mesh>
+    <group>
+      {lobby.props.map((prop) => {
+        const interactive = Boolean(prop.interactiveId);
+        return (
+          <group
+            key={prop.id}
+            onPointerDown={
+              interactive
+                ? (event: ThreeEvent<PointerEvent>) => {
+                    event.stopPropagation();
+                    onPropClick?.(prop);
+                  }
+                : undefined
+            }
+            onPointerOver={
+              interactive
+                ? () => {
+                    gl.domElement.style.cursor = 'pointer';
+                  }
+                : undefined
+            }
+            onPointerOut={
+              interactive
+                ? () => {
+                    gl.domElement.style.cursor = 'default';
+                  }
+                : undefined
+            }
+          >
+            <PropMesh prop={prop} highlighted={prop.id === highlightedPropId} />
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+function AvatarsLayer({
+  avatars,
+  avatarsRef,
+  labelPortal,
+  onAvatarClick,
+}: {
+  avatars: Avatar3DData[];
+  avatarsRef?: { current: Avatar3DData[] | null };
+  labelPortal?: { current: HTMLElement | null };
+  onAvatarClick?: (type: 'user' | 'agent', id: string) => void;
+}) {
+  return (
+    <group>
+      {avatars.map((avatar) => (
+        <group
+          key={avatar.key}
+          onPointerDown={(event: ThreeEvent<PointerEvent>) => {
+            event.stopPropagation();
+            onAvatarClick?.(avatar.type, avatar.id ?? avatar.key);
+          }}
+        >
+          <Avatar3D avatar={avatar} liveRef={avatarsRef} labelPortal={labelPortal} />
+        </group>
+      ))}
     </group>
   );
 }
@@ -414,13 +464,31 @@ function RoomLights({ lobby }: { lobby: LobbyMap }) {
 
 interface Real3DSceneProps {
   lobby: LobbyMap;
-  localPosRef: LoosePosRef;
   zoom: number;
+  avatars?: Avatar3DData[];
+  avatarsRef?: { current: Avatar3DData[] | null };
+  highlightedPropId?: string | null;
   onWalkTo?: (x: number, y: number) => void;
+  onPropClick?: (prop: MapProp) => void;
+  onAvatarClick?: (type: 'user' | 'agent', id: string) => void;
 }
 
-export function Real3DScene({ lobby, localPosRef, zoom, onWalkTo }: Real3DSceneProps) {
+export function Real3DScene({
+  lobby,
+  zoom,
+  avatars = [],
+  avatarsRef,
+  highlightedPropId,
+  onWalkTo,
+  onPropClick,
+  onAvatarClick,
+}: Real3DSceneProps) {
+  // Stable Html portal target: drei/React 19 wipes label content when the
+  // portal target changes after mount (pmndrs/drei#2867).
+  const labelLayerRef = useRef<HTMLDivElement>(null);
+
   return (
+    <>
     <Canvas
       className="rm-canvas rm-canvas-3d"
       orthographic
@@ -429,8 +497,10 @@ export function Real3DScene({ lobby, localPosRef, zoom, onWalkTo }: Real3DSceneP
       dpr={[1, 1.75]}
       camera={{ position: [60, 60, 60], zoom: 20, near: 0.1, far: 300 }}
       gl={{ antialias: true, alpha: false }}
-      onCreated={({ scene }) => {
-        (window as unknown as { __rfScene?: THREE.Scene }).__rfScene = scene;
+      onCreated={(state) => {
+        const w = window as unknown as { __rfScene?: THREE.Scene; __rfRenderer?: THREE.WebGLRenderer };
+        w.__rfScene = state.scene;
+        w.__rfRenderer = state.gl;
       }}
     >
       <color attach="background" args={['#070b10']} />
@@ -453,9 +523,17 @@ export function Real3DScene({ lobby, localPosRef, zoom, onWalkTo }: Real3DSceneP
       <ZoneFloors lobby={lobby} />
       <Walls lobby={lobby} />
       <Openings lobby={lobby} />
+      <PropsLayer lobby={lobby} highlightedPropId={highlightedPropId} onPropClick={onPropClick} />
       <RoomLights lobby={lobby} />
       <ClickPlane onWalkTo={onWalkTo} />
-      <PlayerMarker localPosRef={localPosRef} />
+      <AvatarsLayer
+        avatars={avatars}
+        avatarsRef={avatarsRef}
+        labelPortal={labelLayerRef}
+        onAvatarClick={onAvatarClick}
+      />
     </Canvas>
+    <div ref={labelLayerRef} className="rm-3d-labels" aria-hidden="true" />
+    </>
   );
 }

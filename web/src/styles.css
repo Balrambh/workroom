@@ -10490,6 +10490,13 @@ button.mention:hover {
   cursor: default;
 }
 
+.rm-3d-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .rm-3d-loading {
   position: absolute;
   inset: 0;

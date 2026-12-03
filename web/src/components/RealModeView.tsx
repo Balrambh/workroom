@@ -42,6 +42,7 @@ import {
   XIcon,
 } from './Icons';
 import type { VoiceController } from '../lib/useRoomVoice';
+import type { Avatar3DData } from './real3d/Avatar3D';
 
 const Real3DScene = lazy(() => import('./real3d/Real3DScene').then((m) => ({ default: m.Real3DScene })));
 
@@ -74,6 +75,23 @@ interface RenderAvatar {
   speaking: boolean;
   recentSpeech: string | null;
   typing: boolean;
+}
+
+function toAvatar3DData(avatar: RenderAvatar): Avatar3DData {
+  return {
+    key: avatar.key,
+    id: avatar.id,
+    type: avatar.type,
+    name: avatar.name,
+    x: avatar.x,
+    y: avatar.y,
+    dir: avatar.dir,
+    sitting: avatar.sitting,
+    status: avatar.status,
+    isMe: avatar.isMe,
+    speaking: avatar.speaking,
+    emote: avatar.emote,
+  };
 }
 
 const EMOTE_CHOICES = ['👋', '👍', '💡', '✅', '🔥'];
@@ -1161,6 +1179,13 @@ export function RealModeView({
 
   const [zoom, setZoom] = useState(1);
   const [render3d, setRender3d] = useState(() => localStorage.getItem('rf_real_renderer') === '3d');
+  const render3dRef = useRef(render3d);
+  render3dRef.current = render3d;
+  // Structural avatar snapshot for the 3D scene (~5 Hz); live x/y flow through
+  // avatars3dLiveRef every frame so capsules glide instead of stepping.
+  const [avatars3d, setAvatars3d] = useState<Avatar3DData[]>([]);
+  const avatars3dLiveRef = useRef<Avatar3DData[] | null>(null);
+  const lastAvatar3dSyncRef = useRef(0);
   const [spatialAudio, setSpatialAudio] = useState(true);
   const [showMinimap, setShowMinimap] = useState(true);
   const [activeObject, setActiveObject] = useState<InteractiveObjectId | null>(null);
@@ -1833,7 +1858,16 @@ export function RealModeView({
         }
       }
 
-      drawMinimap(lobby, buildAvatarsRef.current());
+      const frameAvatars = buildAvatarsRef.current();
+      drawMinimap(lobby, frameAvatars);
+
+      // 3D scene: positions every frame, structure throttled to keep React quiet.
+      const live3d = frameAvatars.map(toAvatar3DData);
+      avatars3dLiveRef.current = live3d;
+      if (render3dRef.current && performance.now() - lastAvatar3dSyncRef.current > 200) {
+        lastAvatar3dSyncRef.current = performance.now();
+        setAvatars3d(live3d);
+      }
 
       rafId = window.requestAnimationFrame(frame);
     };
@@ -1857,6 +1891,20 @@ export function RealModeView({
     const exactX = Math.max(1, Math.min(MAP_COLS - 2, worldX - 0.5));
     const exactY = Math.max(1, Math.min(MAP_ROWS - 2, worldY - 0.5));
     walkToTile(exactX, exactY);
+  }
+
+  function handle3DPropClick(prop: MapProp) {
+    if (!prop.interactiveId) return;
+    setSelectedPerson(null);
+    setActiveObject(prop.interactiveId);
+    const standY = Math.min(MAP_ROWS - 2, prop.y + prop.h);
+    const standX = prop.x + Math.floor(prop.w / 2);
+    walkToTile(standX, standY);
+  }
+
+  function handle3DAvatarClick(type: PrincipalType, id: string) {
+    setSelectedPerson({ type, id });
+    setActiveObject(null);
   }
 
   function handleCanvasClick(event: React.MouseEvent<HTMLCanvasElement>) {
@@ -2024,7 +2072,16 @@ export function RealModeView({
       <div className="rm-stage" ref={containerRef}>
         {render3d ? (
           <Suspense fallback={<div className="rm-3d-loading">Building 3D office…</div>}>
-            <Real3DScene lobby={activeLobby} localPosRef={localPosRef} zoom={zoom} onWalkTo={handle3DWalkTo} />
+            <Real3DScene
+              lobby={activeLobby}
+              zoom={zoom}
+              avatars={avatars3d}
+              avatarsRef={avatars3dLiveRef}
+              highlightedPropId={nearbyObjectProp?.id ?? null}
+              onWalkTo={handle3DWalkTo}
+              onPropClick={handle3DPropClick}
+              onAvatarClick={handle3DAvatarClick}
+            />
           </Suspense>
         ) : (
           <canvas
