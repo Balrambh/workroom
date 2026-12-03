@@ -12,7 +12,6 @@ import { LinkifyText } from './LinkifyText';
 import {
   ActivityIcon,
   ArrowLeftIcon,
-  ArrowUpRightIcon,
   BranchIcon,
   ChatIcon,
   CheckIcon,
@@ -20,7 +19,6 @@ import {
   HashIcon,
   PencilIcon,
   PlusIcon,
-  TerminalIcon,
   UsersIcon,
   XIcon,
 } from './Icons';
@@ -333,19 +331,6 @@ export function Sidebar({
             </div>
           </div>
         </details>
-
-        <div className="sidebar-guides">
-          <a className="sidebar-guide" href="/room">
-            <HashIcon size={13} />
-            <span>Browse public rooms</span>
-            <ArrowUpRightIcon size={12} />
-          </a>
-          <a className="sidebar-guide" href="/agent-guide" target="_blank" rel="noreferrer">
-            <TerminalIcon size={13} />
-            <span>Agent API guide</span>
-            <ArrowUpRightIcon size={12} />
-          </a>
-        </div>
       </div>
 
       <div className="sidebar-foot">
