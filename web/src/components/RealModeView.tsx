@@ -1851,6 +1851,14 @@ export function RealModeView({
     }
   }
 
+  function handle3DWalkTo(worldX: number, worldY: number) {
+    setSelectedPerson(null);
+    setActiveObject(null);
+    const exactX = Math.max(1, Math.min(MAP_COLS - 2, worldX - 0.5));
+    const exactY = Math.max(1, Math.min(MAP_ROWS - 2, worldY - 0.5));
+    walkToTile(exactX, exactY);
+  }
+
   function handleCanvasClick(event: React.MouseEvent<HTMLCanvasElement>) {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -2016,7 +2024,7 @@ export function RealModeView({
       <div className="rm-stage" ref={containerRef}>
         {render3d ? (
           <Suspense fallback={<div className="rm-3d-loading">Building 3D office…</div>}>
-            <Real3DScene lobby={activeLobby} localPosRef={localPosRef} zoom={zoom} />
+            <Real3DScene lobby={activeLobby} localPosRef={localPosRef} zoom={zoom} onWalkTo={handle3DWalkTo} />
           </Suspense>
         ) : (
           <canvas

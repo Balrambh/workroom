@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { MAP_COLS, MAP_ROWS } from '../../lib/realMap';
 import type { LobbyMap, MapProp } from '../../lib/realMap';
@@ -271,13 +272,154 @@ function PlayerMarker({ localPosRef }: { localPosRef: LoosePosRef }) {
   );
 }
 
+function ClickPlane({ onWalkTo }: { onWalkTo?: (x: number, y: number) => void }) {
+  const ring = useRef<THREE.Mesh>(null);
+  const { gl } = useThree();
+
+  return (
+    <group>
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[CENTER_X, 0.09, CENTER_Z]}
+        onPointerDown={(event: ThreeEvent<PointerEvent>) => {
+          if (!onWalkTo) return;
+          event.stopPropagation();
+          onWalkTo(event.point.x, event.point.z);
+        }}
+        onPointerMove={(event: ThreeEvent<PointerEvent>) => {
+          if (!ring.current) return;
+          ring.current.position.set(event.point.x, 0.12, event.point.z);
+          ring.current.visible = true;
+        }}
+        onPointerOver={() => {
+          gl.domElement.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          gl.domElement.style.cursor = 'default';
+          if (ring.current) ring.current.visible = false;
+        }}
+      >
+        <planeGeometry args={[MAP_COLS, MAP_ROWS]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
+      <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+        <ringGeometry args={[0.3, 0.42, 24]} />
+        <meshBasicMaterial
+          color="#5eead4"
+          transparent
+          opacity={0.6}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+function makeGlowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, 'rgba(255,255,255,0.85)');
+  gradient.addColorStop(0.45, 'rgba(255,255,255,0.3)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function RoomLights({ lobby }: { lobby: LobbyMap }) {
+  const glow = useMemo(makeGlowTexture, []);
+  const warmPool = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: '#fbbf24',
+        map: glow,
+        transparent: true,
+        opacity: 0.32,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    [glow],
+  );
+  const coolSpill = useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: '#60a5fa',
+        map: glow,
+        transparent: true,
+        opacity: 0.16,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    [glow],
+  );
+
+  useEffect(
+    () => () => {
+      warmPool.dispose();
+      coolSpill.dispose();
+      glow?.dispose();
+    },
+    [warmPool, coolSpill, glow],
+  );
+
+  const fixtures = lobby.props.filter((prop) => prop.kind === 'light');
+  const windows = lobby.props.filter((prop) => prop.kind === 'window');
+
+  return (
+    <group>
+      {fixtures.map((prop) => {
+        const cx = prop.x + prop.w / 2;
+        const cz = prop.y + prop.h / 2;
+        return (
+          <group key={`pool-${prop.id}`}>
+            <mesh position={[cx, 0.105, cz]} rotation={[-Math.PI / 2, 0, 0]} material={warmPool}>
+              <planeGeometry args={[4.4, 4.4]} />
+            </mesh>
+            <mesh position={[cx, 1.2, cz]}>
+              <boxGeometry args={[prop.w * 0.7, 0.05, Math.max(0.12, prop.h * 0.25)]} />
+              <meshBasicMaterial color="#fde68a" />
+            </mesh>
+          </group>
+        );
+      })}
+      {windows.map((prop) => {
+        const horizontal = prop.w >= prop.h;
+        return (
+          <mesh
+            key={`spill-${prop.id}`}
+            position={[
+              prop.x + prop.w / 2 + (horizontal ? 0 : prop.w > 1 ? 1.1 : 0.9 * (prop.x > MAP_COLS / 2 ? -1 : 1)),
+              0.104,
+              prop.y + prop.h / 2 + (horizontal ? (prop.y === 0 ? 1.1 : -1.1) : 0),
+            ]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            material={coolSpill}
+          >
+            <planeGeometry args={[horizontal ? prop.w * 0.9 : 1.8, horizontal ? 1.8 : prop.h * 0.9]} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}
+
 interface Real3DSceneProps {
   lobby: LobbyMap;
   localPosRef: LoosePosRef;
   zoom: number;
+  onWalkTo?: (x: number, y: number) => void;
 }
 
-export function Real3DScene({ lobby, localPosRef, zoom }: Real3DSceneProps) {
+export function Real3DScene({ lobby, localPosRef, zoom, onWalkTo }: Real3DSceneProps) {
   return (
     <Canvas
       className="rm-canvas rm-canvas-3d"
@@ -311,6 +453,8 @@ export function Real3DScene({ lobby, localPosRef, zoom }: Real3DSceneProps) {
       <ZoneFloors lobby={lobby} />
       <Walls lobby={lobby} />
       <Openings lobby={lobby} />
+      <RoomLights lobby={lobby} />
+      <ClickPlane onWalkTo={onWalkTo} />
       <PlayerMarker localPosRef={localPosRef} />
     </Canvas>
   );
