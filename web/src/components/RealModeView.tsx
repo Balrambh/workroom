@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   Member,
   PresenceEntry,
@@ -42,6 +42,8 @@ import {
   XIcon,
 } from './Icons';
 import type { VoiceController } from '../lib/useRoomVoice';
+
+const Real3DScene = lazy(() => import('./real3d/Real3DScene').then((m) => ({ default: m.Real3DScene })));
 
 interface RealModeViewProps {
   state: RoomState;
@@ -1158,6 +1160,7 @@ export function RealModeView({
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const [zoom, setZoom] = useState(1);
+  const [render3d, setRender3d] = useState(() => localStorage.getItem('rf_real_renderer') === '3d');
   const [spatialAudio, setSpatialAudio] = useState(true);
   const [showMinimap, setShowMinimap] = useState(true);
   const [activeObject, setActiveObject] = useState<InteractiveObjectId | null>(null);
@@ -1204,6 +1207,10 @@ export function RealModeView({
 
   const myPresence = state.presence.find((p) => p.type === state.me.type && p.id === state.me.id);
   const [myStatus, setMyStatus] = useState<PresenceEntry['status']>(myPresence?.status ?? 'online');
+
+  useEffect(() => {
+    localStorage.setItem('rf_real_renderer', render3d ? '3d' : '2d');
+  }, [render3d]);
 
   useEffect(() => {
     if (myPresence?.status && myPresence.status !== 'offline') {
@@ -1343,6 +1350,49 @@ export function RealModeView({
     }
 
     return avatars;
+  }, []);
+
+  const drawMinimap = useCallback((lobby: LobbyMap, frameAvatars: RenderAvatar[]) => {
+    const mini = minimapRef.current;
+    if (!mini) return;
+    const mctx = mini.getContext('2d');
+    if (!mctx) return;
+    const mw = mini.width;
+    const mh = mini.height;
+    const sx = mw / MAP_COLS;
+    const sy = mh / MAP_ROWS;
+    mctx.fillStyle = '#090e14';
+    mctx.fillRect(0, 0, mw, mh);
+
+    for (const zone of lobby.zones) {
+      mctx.fillStyle = zone.private ? 'rgba(167, 139, 250, 0.14)' : 'rgba(255, 255, 255, 0.04)';
+      mctx.fillRect(
+        zone.x1 * sx,
+        zone.y1 * sy,
+        (zone.x2 - zone.x1 + 1) * sx,
+        (zone.y2 - zone.y1 + 1) * sy,
+      );
+    }
+    for (const prop of lobby.props) {
+      if (!prop.solid || prop.kind === 'window' || prop.kind === 'door') continue;
+      mctx.fillStyle =
+        prop.kind === 'wall'
+          ? '#2c3b4a'
+          : prop.kind === 'partition'
+            ? 'rgba(120, 180, 210, 0.35)'
+            : '#263445';
+      mctx.fillRect(prop.x * sx, prop.y * sy, prop.w * sx, prop.h * sy);
+    }
+    for (const av of frameAvatars) {
+      mctx.fillStyle = av.isMe
+        ? '#5eead4'
+        : av.type === 'agent'
+          ? '#a78bfa'
+          : '#3ddc97';
+      mctx.beginPath();
+      mctx.arc((av.x + 0.5) * sx, (av.y + 0.5) * sy, av.isMe ? 3 : 2.3, 0, Math.PI * 2);
+      mctx.fill();
+    }
   }, []);
 
   const syncPositionToServer = useCallback(
@@ -1779,51 +1829,11 @@ export function RealModeView({
           ctx.fillStyle = vignette;
           ctx.fillRect(0, 0, targetW, targetH);
 
-          // Render Minimap
-          const mini = minimapRef.current;
-          if (mini) {
-            const mctx = mini.getContext('2d');
-            if (mctx) {
-              const mw = mini.width;
-              const mh = mini.height;
-              const sx = mw / MAP_COLS;
-              const sy = mh / MAP_ROWS;
-              mctx.fillStyle = '#090e14';
-              mctx.fillRect(0, 0, mw, mh);
-
-              for (const zone of lobby.zones) {
-                mctx.fillStyle = zone.private ? 'rgba(167, 139, 250, 0.14)' : 'rgba(255, 255, 255, 0.04)';
-                mctx.fillRect(
-                  zone.x1 * sx,
-                  zone.y1 * sy,
-                  (zone.x2 - zone.x1 + 1) * sx,
-                  (zone.y2 - zone.y1 + 1) * sy,
-                );
-              }
-              for (const prop of lobby.props) {
-                if (!prop.solid || prop.kind === 'window' || prop.kind === 'door') continue;
-                mctx.fillStyle =
-                  prop.kind === 'wall'
-                    ? '#2c3b4a'
-                    : prop.kind === 'partition'
-                      ? 'rgba(120, 180, 210, 0.35)'
-                      : '#263445';
-                mctx.fillRect(prop.x * sx, prop.y * sy, prop.w * sx, prop.h * sy);
-              }
-              for (const av of avatars) {
-                mctx.fillStyle = av.isMe
-                  ? '#5eead4'
-                  : av.type === 'agent'
-                    ? '#a78bfa'
-                    : '#3ddc97';
-                mctx.beginPath();
-                mctx.arc((av.x + 0.5) * sx, (av.y + 0.5) * sy, av.isMe ? 3 : 2.3, 0, Math.PI * 2);
-                mctx.fill();
-              }
-            }
-          }
+          // Minimap is drawn independently below so it stays live in 3D mode.
         }
       }
+
+      drawMinimap(lobby, buildAvatarsRef.current());
 
       rafId = window.requestAnimationFrame(frame);
     };
@@ -2004,11 +2014,17 @@ export function RealModeView({
   return (
     <div className="rm-root">
       <div className="rm-stage" ref={containerRef}>
-        <canvas
-          ref={canvasRef}
-          className="rm-canvas"
-          onClick={handleCanvasClick}
-        />
+        {render3d ? (
+          <Suspense fallback={<div className="rm-3d-loading">Building 3D office…</div>}>
+            <Real3DScene lobby={activeLobby} localPosRef={localPosRef} zoom={zoom} />
+          </Suspense>
+        ) : (
+          <canvas
+            ref={canvasRef}
+            className="rm-canvas"
+            onClick={handleCanvasClick}
+          />
+        )}
 
         {/* Top-left Gather Zone & Nearby HUD */}
         <div className="rm-hud-tl">
@@ -2069,6 +2085,14 @@ export function RealModeView({
               <span>[X] Open {nearbyObjectProp.label}</span>
             </button>
           ) : null}
+          <button
+            type="button"
+            className={`rm-hud-btn rm-render-toggle ${render3d ? 'is-3d' : ''}`}
+            title={render3d ? 'Switch to 2D top-down view' : 'Switch to 3D isometric view'}
+            onClick={() => setRender3d((v) => !v)}
+          >
+            {render3d ? '3D' : '2D'}
+          </button>
           <div className="rm-zoom-group">
             <button
               type="button"

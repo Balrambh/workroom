@@ -10486,6 +10486,25 @@ button.mention:hover {
   cursor: pointer;
 }
 
+.rm-canvas-3d {
+  cursor: default;
+}
+
+.rm-3d-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.rm-render-toggle.is-3d {
+  color: var(--teal);
+  background: rgba(94, 234, 212, 0.12);
+}
+
 .rm-hud-tl {
   position: absolute;
   top: 12px;
