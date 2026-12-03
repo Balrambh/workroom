@@ -153,6 +153,640 @@ function drawRoundedRect(
   ctx.roundRect(x, y, w, h, r);
 }
 
+// ---------------------------------------------------------------------------
+// Floor textures
+// ---------------------------------------------------------------------------
+const floorPatternCache = new Map<FloorStyle, CanvasPattern | null>();
+
+function getFloorPattern(ctx: CanvasRenderingContext2D, style: FloorStyle): CanvasPattern | null {
+  if (floorPatternCache.has(style)) return floorPatternCache.get(style) ?? null;
+  const tile = document.createElement('canvas');
+  tile.width = 72;
+  tile.height = 72;
+  const g = tile.getContext('2d');
+  if (!g) return null;
+
+  if (style === 'carpet') {
+    g.fillStyle = 'rgba(255,255,255,0.017)';
+    for (let i = 0; i < 110; i += 1) {
+      g.fillRect((i * 37) % 72, (i * 61) % 72, 1, 1);
+    }
+    g.strokeStyle = 'rgba(255,255,255,0.020)';
+    g.lineWidth = 1;
+    g.strokeRect(0.5, 0.5, 71, 71);
+    g.fillStyle = 'rgba(0,0,0,0.10)';
+    g.fillRect(0, 35, 72, 2);
+  } else if (style === 'wood') {
+    const plankH = 12;
+    for (let row = 0; row < 6; row += 1) {
+      g.fillStyle = row % 2 ? 'rgba(255,255,255,0.014)' : 'rgba(0,0,0,0.05)';
+      g.fillRect(0, row * plankH, 72, plankH);
+      g.strokeStyle = 'rgba(0,0,0,0.20)';
+      g.beginPath();
+      g.moveTo(0, row * plankH + 0.5);
+      g.lineTo(72, row * plankH + 0.5);
+      g.stroke();
+      const seam = row % 2 ? 26 : 62;
+      g.strokeStyle = 'rgba(0,0,0,0.22)';
+      g.beginPath();
+      g.moveTo(seam + 0.5, row * plankH);
+      g.lineTo(seam + 0.5, row * plankH + plankH);
+      g.stroke();
+    }
+  } else if (style === 'tile') {
+    g.fillStyle = 'rgba(255,255,255,0.012)';
+    g.fillRect(0, 0, 72, 72);
+    g.strokeStyle = 'rgba(0,0,0,0.20)';
+    g.lineWidth = 2;
+    g.strokeRect(0, 0, 72, 72);
+    g.strokeStyle = 'rgba(255,255,255,0.035)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(1.5, 1.5);
+    g.lineTo(70.5, 1.5);
+    g.lineTo(70.5, 70.5);
+    g.stroke();
+    g.strokeStyle = 'rgba(0,0,0,0.13)';
+    g.beginPath();
+    g.moveTo(36, 0);
+    g.lineTo(36, 72);
+    g.moveTo(0, 36);
+    g.lineTo(72, 36);
+    g.stroke();
+  } else if (style === 'concrete') {
+    for (let i = 0; i < 16; i += 1) {
+      g.fillStyle = i % 2 ? 'rgba(255,255,255,0.016)' : 'rgba(0,0,0,0.045)';
+      g.beginPath();
+      g.arc((i * 29) % 72, (i * 47) % 72, 5 + (i % 4) * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.strokeStyle = 'rgba(0,0,0,0.15)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(0, 0.5);
+    g.lineTo(72, 0.5);
+    g.moveTo(0.5, 0);
+    g.lineTo(0.5, 72);
+    g.stroke();
+  }
+
+  const pattern = style === 'dark' ? null : ctx.createPattern(tile, 'repeat');
+  floorPatternCache.set(style, pattern);
+  return pattern;
+}
+
+const BOOK_COLORS = ['#b45309', '#0e7490', '#7c3aed', '#be123c', '#94a3b8', '#155e75', '#4d7c0f', '#9a3412'];
+
+// ---------------------------------------------------------------------------
+// Office prop renderers
+// ---------------------------------------------------------------------------
+function drawWallProp(ctx: CanvasRenderingContext2D, px: number, py: number, pw: number, ph: number) {
+  const horizontal = pw >= ph;
+  ctx.fillStyle = 'rgba(0,0,0,0.30)';
+  if (horizontal) ctx.fillRect(px, py + ph, pw, 6);
+  else ctx.fillRect(px + pw, py, 6, ph);
+
+  const grad = ctx.createLinearGradient(px, py, horizontal ? px : px + pw, py + ph);
+  grad.addColorStop(0, '#2a3a49');
+  grad.addColorStop(0.45, '#1f2c38');
+  grad.addColorStop(1, '#141d27');
+  ctx.fillStyle = grad;
+  ctx.fillRect(px, py, pw, ph);
+
+  // Top face cap (2.5D height cue)
+  ctx.fillStyle = '#35475a';
+  if (horizontal) ctx.fillRect(px, py, pw, 5);
+  else ctx.fillRect(px, py, 5, ph);
+  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  if (horizontal) ctx.fillRect(px, py, pw, 1.5);
+  else ctx.fillRect(px, py, 1.5, ph);
+
+  ctx.strokeStyle = '#0b1118';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
+}
+
+function drawWindowProp(ctx: CanvasRenderingContext2D, px: number, py: number, pw: number, ph: number) {
+  const horizontal = pw >= ph;
+  ctx.fillStyle = '#0a1219';
+  ctx.fillRect(px, py, pw, ph);
+  const gx = px + 3;
+  const gy = py + 3;
+  const gw = pw - 6;
+  const gh = ph - 6;
+
+  const grad = horizontal
+    ? ctx.createLinearGradient(gx, gy, gx, gy + gh)
+    : ctx.createLinearGradient(gx, gy, gx + gw, gy);
+  grad.addColorStop(0, '#31506c');
+  grad.addColorStop(0.5, '#203c58');
+  grad.addColorStop(1, '#122338');
+  ctx.fillStyle = grad;
+  ctx.fillRect(gx, gy, gw, gh);
+
+  // Distant city lights
+  ctx.fillStyle = 'rgba(255, 220, 160, 0.20)';
+  if (horizontal) {
+    for (let i = 0; i < Math.floor(gw / 20); i += 1) {
+      ctx.fillRect(gx + 6 + i * 20, gy + gh * 0.55 + (i % 3) * 4, 3, 2);
+    }
+  } else {
+    for (let i = 0; i < Math.floor(gh / 20); i += 1) {
+      ctx.fillRect(gx + gw * 0.45 + (i % 3) * 4, gy + 6 + i * 20, 2, 3);
+    }
+  }
+
+  // Glass glare
+  ctx.fillStyle = 'rgba(255,255,255,0.07)';
+  ctx.beginPath();
+  ctx.moveTo(gx, gy + gh);
+  ctx.lineTo(gx + gw * 0.55, gy);
+  ctx.lineTo(gx + gw * 0.82, gy);
+  ctx.lineTo(gx + gw * 0.28, gy + gh);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#0b131b';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  if (horizontal) {
+    for (let x = px + TILE_SIZE; x < px + pw; x += TILE_SIZE) {
+      ctx.moveTo(x, py);
+      ctx.lineTo(x, py + ph);
+    }
+    ctx.moveTo(px, py + ph / 2);
+    ctx.lineTo(px + pw, py + ph / 2);
+  } else {
+    for (let y = py + TILE_SIZE; y < py + ph; y += TILE_SIZE) {
+      ctx.moveTo(px, y);
+      ctx.lineTo(px + pw, y);
+    }
+    ctx.moveTo(px + pw / 2, py);
+    ctx.lineTo(px + pw / 2, py + ph);
+  }
+  ctx.stroke();
+
+  ctx.strokeStyle = '#3f5163';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
+}
+
+function drawDoorProp(ctx: CanvasRenderingContext2D, px: number, py: number, pw: number, ph: number) {
+  const horizontal = pw >= ph;
+  ctx.fillStyle = 'rgba(120, 180, 220, 0.08)';
+  ctx.fillRect(px, py, pw, ph);
+  ctx.strokeStyle = 'rgba(150, 200, 235, 0.38)';
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  if (horizontal) {
+    ctx.moveTo(px + 2, py + ph / 2);
+    ctx.lineTo(px + pw - 2, py + ph / 2);
+  } else {
+    ctx.moveTo(px + pw / 2, py + 2);
+    ctx.lineTo(px + pw / 2, py + ph - 2);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = '#2f3f4e';
+  if (horizontal) {
+    ctx.fillRect(px, py, 3, ph);
+    ctx.fillRect(px + pw - 3, py, 3, ph);
+  } else {
+    ctx.fillRect(px, py, pw, 3);
+    ctx.fillRect(px, py + ph - 3, pw, 3);
+  }
+}
+
+function drawPartitionProp(ctx: CanvasRenderingContext2D, px: number, py: number, pw: number, ph: number) {
+  const horizontal = pw >= ph;
+  ctx.fillStyle = 'rgba(18, 38, 52, 0.30)';
+  ctx.fillRect(px, py, pw, ph);
+
+  const count = Math.max(1, Math.round((horizontal ? pw : ph) / TILE_SIZE));
+  for (let i = 0; i < count; i += 1) {
+    let gx = px + 2;
+    let gy = py + 2;
+    let gw = pw - 4;
+    let gh = ph - 4;
+    if (horizontal) {
+      gx = px + i * TILE_SIZE + 2;
+      gw = TILE_SIZE - 4;
+    } else {
+      gy = py + i * TILE_SIZE + 2;
+      gh = TILE_SIZE - 4;
+    }
+    const grad = horizontal
+      ? ctx.createLinearGradient(gx, gy, gx, gy + gh)
+      : ctx.createLinearGradient(gx, gy, gx + gw, gy);
+    grad.addColorStop(0, 'rgba(150, 212, 242, 0.17)');
+    grad.addColorStop(1, 'rgba(84, 148, 190, 0.07)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(gx, gy, gw, gh);
+    ctx.strokeStyle = 'rgba(160, 214, 240, 0.30)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(gx + 0.5, gy + 0.5, gw - 1, gh - 1);
+  }
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(px + 4, py + ph - 4);
+  ctx.lineTo(px + pw - 4, py + 4);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#22323f';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
+}
+
+function drawDeskProp(ctx: CanvasRenderingContext2D, px: number, py: number, pw: number, ph: number) {
+  const grad = ctx.createLinearGradient(px, py, px, py + ph);
+  grad.addColorStop(0, '#3b5068');
+  grad.addColorStop(0.55, '#2c3d4f');
+  grad.addColorStop(1, '#1d2937');
+  ctx.fillStyle = grad;
+  drawRoundedRect(ctx, px + 2, py + 3, pw - 4, ph - 7, 3);
+  ctx.fill();
+  ctx.strokeStyle = '#4c647e';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fillRect(px + 5, py + 4, pw - 10, 2);
+
+  const monitor = (cx: number, baseY: number, tint: string) => {
+    ctx.fillStyle = '#131d27';
+    ctx.fillRect(cx - 3, baseY + 8, 6, 4);
+    ctx.fillStyle = '#1d2937';
+    ctx.fillRect(cx - 11, baseY + 11, 22, 3);
+    ctx.fillStyle = '#0a1118';
+    drawRoundedRect(ctx, cx - 15, baseY - 5, 30, 15, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#40566d';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    const glow = ctx.createLinearGradient(cx, baseY - 3, cx, baseY + 8);
+    glow.addColorStop(0, tint);
+    glow.addColorStop(1, 'rgba(8, 18, 28, 0.9)');
+    ctx.globalAlpha = 0.65;
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - 13, baseY - 3, 26, 11);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.fillRect(cx - 11, baseY - 1, 10, 1);
+    ctx.fillRect(cx - 11, baseY + 2, 14, 1);
+    ctx.fillRect(cx - 11, baseY + 5, 8, 1);
+  };
+
+  if (pw >= 100) {
+    monitor(px + pw * 0.28, py + 6, '#5eead4');
+    monitor(px + pw * 0.72, py + 6, '#60a5fa');
+  } else {
+    monitor(px + pw / 2, py + 6, '#5eead4');
+  }
+
+  ctx.fillStyle = '#2f4155';
+  drawRoundedRect(ctx, px + pw / 2 - 16, py + ph - 15, 32, 8, 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#3d5168';
+  ctx.beginPath();
+  ctx.ellipse(px + pw / 2 + 24, py + ph - 11, 4, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#c8d4e0';
+  ctx.beginPath();
+  ctx.arc(px + pw - 14, py + 12, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#6b4f36';
+  ctx.beginPath();
+  ctx.arc(px + pw - 14, py + 12, 2.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255, 205, 140, 0.10)';
+  ctx.beginPath();
+  ctx.arc(px + 14, py + 12, 16, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawCafeTableProp(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  pw: number,
+  ph: number,
+) {
+  if (pw > ph * 2) {
+    const grad = ctx.createLinearGradient(px, py, px, py + ph);
+    grad.addColorStop(0, '#6b5236');
+    grad.addColorStop(1, '#4a3926');
+    ctx.fillStyle = grad;
+    drawRoundedRect(ctx, px + 2, py + 4, pw - 4, ph - 8, 5);
+    ctx.fill();
+    ctx.strokeStyle = '#8a6c47';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    for (let x = px + TILE_SIZE; x < px + pw; x += TILE_SIZE) {
+      ctx.beginPath();
+      ctx.moveTo(x, py + 6);
+      ctx.lineTo(x, py + ph - 6);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#d8d2c5';
+    for (let x = px + TILE_SIZE; x < px + pw; x += TILE_SIZE * 1.5) {
+      ctx.beginPath();
+      ctx.arc(x, py + ph / 2, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return;
+  }
+
+  const cx = px + pw / 2;
+  const cy = py + ph / 2;
+  const r = Math.min(pw, ph) * 0.33;
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.beginPath();
+  ctx.ellipse(cx + 2, cy + 5, r + 2, r * 0.75, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const grad = ctx.createRadialGradient(cx - 6, cy - 6, 3, cx, cy, r);
+  grad.addColorStop(0, '#7d5f3d');
+  grad.addColorStop(1, '#4a3622');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#8f6d45';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  ctx.fillStyle = '#d9d3c6';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#a3d9c0';
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.65, cy + r * 0.35, r * 0.16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e8e3d8';
+  ctx.beginPath();
+  ctx.arc(cx + r * 0.6, cy - r * 0.3, r * 0.14, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawCounterProp(ctx: CanvasRenderingContext2D, px: number, py: number, pw: number, ph: number) {
+  const grad = ctx.createLinearGradient(px, py, px, py + ph);
+  grad.addColorStop(0, '#41556a');
+  grad.addColorStop(0.5, '#2f3f52');
+  grad.addColorStop(1, '#212c39');
+  ctx.fillStyle = grad;
+  drawRoundedRect(ctx, px + 2, py + 3, pw - 4, ph - 6, 4);
+  ctx.fill();
+  ctx.strokeStyle = '#546a80';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.fillRect(px + 4, py + 4, pw - 8, 2.5);
+
+  if (pw >= 100) {
+    // Espresso machine
+    ctx.fillStyle = '#66788a';
+    drawRoundedRect(ctx, px + 10, py + 8, 24, 17, 3);
+    ctx.fill();
+    ctx.fillStyle = '#39485a';
+    ctx.fillRect(px + 13, py + 11, 18, 5);
+    ctx.fillStyle = '#aebdcc';
+    ctx.fillRect(px + 18, py + 20, 3, 3);
+    ctx.fillRect(px + 24, py + 20, 3, 3);
+    // Pastry case
+    ctx.fillStyle = 'rgba(190, 220, 235, 0.16)';
+    drawRoundedRect(ctx, px + 42, py + 8, 26, 17, 3);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(190, 220, 235, 0.35)';
+    ctx.stroke();
+    ctx.fillStyle = '#c48a52';
+    ctx.beginPath();
+    ctx.arc(px + 50, py + 17, 3.4, 0, Math.PI * 2);
+    ctx.arc(px + 60, py + 17, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#dbe4ec';
+  for (let x = px + pw - 52; x < px + pw - 8; x += 14) {
+    ctx.beginPath();
+    ctx.arc(x, py + 16, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#33261c';
+    ctx.beginPath();
+    ctx.arc(x, py + 16, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#dbe4ec';
+  }
+}
+
+function drawChairProp(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
+  ctx.fillStyle = '#17222e';
+  drawRoundedRect(ctx, cx - 11, cy - 9, 22, 7, 3);
+  ctx.fill();
+  ctx.fillStyle = '#263746';
+  drawRoundedRect(ctx, cx - 9, cy - 5, 18, 13, 4);
+  ctx.fill();
+  ctx.strokeStyle = '#3a4f64';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#2f4256';
+  ctx.beginPath();
+  ctx.arc(cx, cy + 1, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0f1821';
+  for (const dx of [-7, 7]) {
+    ctx.beginPath();
+    ctx.arc(cx + dx, cy + 6, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawStoolProp(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
+  ctx.fillStyle = 'rgba(0,0,0,0.34)';
+  ctx.beginPath();
+  ctx.ellipse(cx + 1, cy + 5, 10, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#2b333c';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#4c5661';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#566475';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#8c9aab';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawFridgeProp(ctx: CanvasRenderingContext2D, px: number, py: number) {
+  const grad = ctx.createLinearGradient(px, py, px + TILE_SIZE, py + TILE_SIZE);
+  grad.addColorStop(0, '#6a7c8c');
+  grad.addColorStop(0.5, '#51616f');
+  grad.addColorStop(1, '#3a4652');
+  ctx.fillStyle = grad;
+  drawRoundedRect(ctx, px + 3, py + 2, TILE_SIZE - 6, TILE_SIZE - 6, 4);
+  ctx.fill();
+  ctx.strokeStyle = '#8294a4';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(0,0,0,0.30)';
+  ctx.beginPath();
+  ctx.moveTo(px + 6, py + 20);
+  ctx.lineTo(px + TILE_SIZE - 6, py + 20);
+  ctx.stroke();
+  ctx.fillStyle = '#c6d3de';
+  ctx.fillRect(px + TILE_SIZE - 11, py + 8, 2.5, 9);
+  ctx.fillRect(px + TILE_SIZE - 11, py + 23, 2.5, 7);
+  ctx.fillStyle = '#7ef7c0';
+  ctx.beginPath();
+  ctx.arc(px + 9, py + 8, 1.6, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawBookshelfProp(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  pw: number,
+  ph: number,
+) {
+  ctx.fillStyle = '#3a2c1d';
+  drawRoundedRect(ctx, px + 2, py + 2, pw - 4, ph - 4, 3);
+  ctx.fill();
+  ctx.strokeStyle = '#5c472e';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  if (ph >= pw) {
+    for (let sy = py + 5; sy < py + ph - 8; sy += 13) {
+      let bx = px + 5;
+      let i = 0;
+      while (bx < px + pw - 6) {
+        const bw = 2 + ((i * 7) % 3);
+        ctx.fillStyle = BOOK_COLORS[(i + Math.floor(sy)) % BOOK_COLORS.length];
+        ctx.fillRect(bx, sy, bw, 8);
+        bx += bw + 1.5;
+        i += 1;
+      }
+      ctx.fillStyle = '#241a10';
+      ctx.fillRect(px + 4, sy + 9, pw - 8, 2);
+    }
+  } else {
+    let bx = px + 5;
+    let i = 0;
+    while (bx < px + pw - 6) {
+      const bw = 4 + ((i * 5) % 4);
+      ctx.fillStyle = BOOK_COLORS[(i * 3) % BOOK_COLORS.length];
+      ctx.fillRect(bx, py + 5, bw, ph - 10);
+      bx += bw + 2;
+      i += 1;
+    }
+  }
+}
+
+function drawPrinterProp(ctx: CanvasRenderingContext2D, px: number, py: number) {
+  ctx.fillStyle = 'rgba(0,0,0,0.30)';
+  drawRoundedRect(ctx, px + 4, py + 6, TILE_SIZE - 6, TILE_SIZE - 8, 4);
+  ctx.fill();
+  ctx.fillStyle = '#36434f';
+  drawRoundedRect(ctx, px + 3, py + 3, TILE_SIZE - 6, TILE_SIZE - 7, 4);
+  ctx.fill();
+  ctx.strokeStyle = '#4f606f';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#d8e0e7';
+  ctx.fillRect(px + 7, py + 6, TILE_SIZE - 14, 7);
+  ctx.fillStyle = '#0d141b';
+  ctx.fillRect(px + 8, py + 16, TILE_SIZE - 16, 3);
+  ctx.fillStyle = '#cfd8e0';
+  ctx.fillRect(px + 10, py + 21, TILE_SIZE - 20, 6);
+  ctx.fillStyle = '#3ddc97';
+  ctx.beginPath();
+  ctx.arc(px + TILE_SIZE - 9, py + 9, 1.6, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawTvProp(ctx: CanvasRenderingContext2D, px: number, py: number, pw: number, ph: number) {
+  ctx.fillStyle = '#101921';
+  drawRoundedRect(ctx, px + 2, py + 3, pw - 4, ph - 6, 3);
+  ctx.fill();
+  ctx.strokeStyle = '#2c3b49';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#05090d';
+  ctx.fillRect(px + 5, py + 6, pw - 10, ph - 12);
+  const bars = ['#3ddc97', '#60a5fa', '#a78bfa', '#f59e0b'];
+  for (let i = 0; i < 4; i += 1) {
+    ctx.fillStyle = bars[i];
+    ctx.globalAlpha = 0.8;
+    ctx.fillRect(px + 9 + i * ((pw - 20) / 4), py + 10 + (i % 2) * 3, 6, 2);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawLightProp(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
+  ctx.strokeStyle = 'rgba(255, 224, 178, 0.32)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 9.5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 232, 190, 0.92)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 3.6, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawInteractiveProp(
+  ctx: CanvasRenderingContext2D,
+  prop: MapProp,
+  px: number,
+  py: number,
+  pw: number,
+  ph: number,
+  highlighted: boolean,
+) {
+  ctx.fillStyle = highlighted ? '#1e3242' : '#182433';
+  drawRoundedRect(ctx, px + 2, py + 3, pw - 4, ph - 6, 5);
+  ctx.fill();
+  ctx.strokeStyle = highlighted ? '#5eead4' : '#3d526b';
+  ctx.lineWidth = highlighted ? 2 : 1.2;
+  ctx.stroke();
+
+  if (prop.kind === 'whiteboard' || prop.kind === 'mission-board') {
+    ctx.fillStyle = '#dce7f3';
+    ctx.fillRect(px + 8, py + 8, pw - 16, ph - 16);
+    ctx.fillStyle = prop.kind === 'whiteboard' ? '#7c3aed' : '#0f766e';
+    ctx.fillRect(px + 12, py + 11, 22, 3);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(px + 12, py + 17, Math.max(12, pw - 32), 2);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(px + 12, py + 21, Math.max(10, pw - 42), 2);
+  } else {
+    ctx.fillStyle = '#091119';
+    ctx.fillRect(px + 7, py + 7, pw - 14, ph - 14);
+    ctx.fillStyle = prop.kind === 'repo-rack' ? '#60a5fa' : '#3ddc97';
+    ctx.fillRect(px + 10, py + 11, Math.max(8, pw - 24), 2);
+    ctx.fillStyle = '#a78bfa';
+    ctx.fillRect(px + 10, py + 16, Math.max(6, pw - 30), 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(px + 10, py + 21, Math.max(4, pw - 40), 1.5);
+  }
+}
+
 function drawProp(
   ctx: CanvasRenderingContext2D,
   prop: MapProp,
@@ -162,15 +796,14 @@ function drawProp(
   const py = prop.y * TILE_SIZE;
   const pw = prop.w * TILE_SIZE;
   const ph = prop.h * TILE_SIZE;
+  const cx = px + pw / 2;
+  const cy = py + ph / 2;
 
   // Soft 2.5D ambient drop shadow for solid furniture & walls
   if (prop.solid && prop.kind !== 'wall') {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
     drawRoundedRect(ctx, px + 3, py + 7, pw - 4, ph - 4, 6);
     ctx.fill();
-  } else if (prop.kind === 'wall') {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
-    ctx.fillRect(px, py + ph, pw, 6);
   }
 
   switch (prop.kind) {
@@ -178,101 +811,116 @@ function drawProp(
       ctx.fillStyle = prop.tint ?? 'rgba(255,255,255,0.05)';
       drawRoundedRect(ctx, px + 3, py + 3, pw - 6, ph - 6, 8);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.05)';
       ctx.lineWidth = 1;
+      drawRoundedRect(ctx, px + 9, py + 9, pw - 18, ph - 18, 6);
       ctx.stroke();
       break;
     }
-    case 'wall': {
-      ctx.fillStyle = '#1b2634';
-      ctx.fillRect(px, py, pw, ph);
-      ctx.fillStyle = '#253345';
-      ctx.fillRect(px, py, pw, Math.min(8, ph));
-      ctx.strokeStyle = '#0c1219';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
+    case 'wall':
+      drawWallProp(ctx, px, py, pw, ph);
       break;
-    }
-    case 'desk': {
-      // Desk surface
-      ctx.fillStyle = '#1f2b3a';
-      drawRoundedRect(ctx, px + 2, py + 4, pw - 4, ph - 8, 5);
-      ctx.fill();
-      ctx.strokeStyle = '#33465d';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      // Dual monitors
-      ctx.fillStyle = '#0c131c';
-      ctx.fillRect(px + 12, py + 7, 22, 10);
-      ctx.fillRect(px + pw - 34, py + 7, 22, 10);
-      ctx.fillStyle = '#5eead4';
-      ctx.fillRect(px + 14, py + 9, 14, 2);
-      ctx.fillStyle = '#60a5fa';
-      ctx.fillRect(px + 14, py + 12, 10, 2);
-      ctx.fillStyle = '#a78bfa';
-      ctx.fillRect(px + pw - 32, py + 9, 14, 2);
-      // Keyboard
-      ctx.fillStyle = '#2c3c4f';
-      ctx.fillRect(px + pw / 2 - 12, py + ph - 13, 24, 5);
+    case 'window':
+      drawWindowProp(ctx, px, py, pw, ph);
       break;
-    }
+    case 'door':
+      drawDoorProp(ctx, px, py, pw, ph);
+      break;
+    case 'partition':
+      drawPartitionProp(ctx, px, py, pw, ph);
+      break;
+    case 'desk':
+      drawDeskProp(ctx, px, py, pw, ph);
+      break;
     case 'table': {
-      ctx.fillStyle = '#212d3c';
+      const grad = ctx.createLinearGradient(px, py, px, py + ph);
+      grad.addColorStop(0, '#37485b');
+      grad.addColorStop(1, '#22303f');
+      ctx.fillStyle = grad;
       drawRoundedRect(ctx, px + 3, py + 3, pw - 6, ph - 6, 6);
       ctx.fill();
-      ctx.strokeStyle = '#35485f';
+      ctx.strokeStyle = '#485f78';
       ctx.lineWidth = 1;
       ctx.stroke();
-      // Inner trim
-      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
       drawRoundedRect(ctx, px + 8, py + 8, pw - 16, ph - 16, 3);
       ctx.stroke();
+      // Laptop + water bottles on the meeting table
+      ctx.fillStyle = '#0d1620';
+      drawRoundedRect(ctx, px + pw * 0.24, py + ph * 0.34, 22, 13, 2);
+      ctx.fill();
+      ctx.fillStyle = '#2f6f9f';
+      ctx.fillRect(px + pw * 0.24 + 2, py + ph * 0.34 + 2, 18, 9);
+      ctx.fillStyle = 'rgba(200, 230, 245, 0.7)';
+      for (let x = px + 16; x < px + pw - 16; x += 26) {
+        ctx.beginPath();
+        ctx.arc(x, py + ph - 9, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
       break;
     }
+    case 'cafe-table':
+      drawCafeTableProp(ctx, px, py, pw, ph);
+      break;
     case 'sofa': {
-      ctx.fillStyle = '#243447';
-      drawRoundedRect(ctx, px + 3, py + 3, pw - 6, ph - 6, 6);
+      ctx.fillStyle = '#2c3f52';
+      drawRoundedRect(ctx, px + 2, py + 2, pw - 4, ph - 4, 6);
       ctx.fill();
-      ctx.strokeStyle = '#384f6a';
+      ctx.strokeStyle = '#415a72';
       ctx.lineWidth = 1;
       ctx.stroke();
-      ctx.fillStyle = '#2d4158';
-      drawRoundedRect(ctx, px + 6, py + 6, pw - 12, ph - 12, 4);
+      ctx.fillStyle = '#354b60';
+      drawRoundedRect(ctx, px + 5, py + 5, pw - 10, ph - 10, 4);
       ctx.fill();
-      break;
-    }
-    case 'counter': {
-      ctx.fillStyle = '#262f3d';
-      drawRoundedRect(ctx, px + 2, py + 4, pw - 4, ph - 8, 5);
-      ctx.fill();
-      ctx.strokeStyle = '#3b4a5e';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      // Espresso machine + mugs
-      ctx.fillStyle = '#475569';
-      ctx.fillRect(px + 12, py + 8, 18, 14);
-      ctx.fillStyle = '#e2e8f0';
+      const horizontal = pw >= ph;
+      ctx.strokeStyle = 'rgba(0,0,0,0.25)';
       ctx.beginPath();
-      ctx.arc(px + 48, py + 16, 4, 0, Math.PI * 2);
-      ctx.arc(px + 62, py + 16, 4, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    }
-    case 'chair': {
-      const cx = px + TILE_SIZE / 2;
-      const cy = py + TILE_SIZE / 2;
-      ctx.fillStyle = '#1b2634';
-      drawRoundedRect(ctx, cx - 9, cy - 8, 18, 16, 4);
-      ctx.fill();
-      ctx.strokeStyle = '#324459';
-      ctx.lineWidth = 1;
+      if (horizontal) {
+        ctx.moveTo(cx, py + 6);
+        ctx.lineTo(cx, py + ph - 6);
+      } else {
+        ctx.moveTo(px + 6, cy);
+        ctx.lineTo(px + pw - 6, cy);
+      }
       ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      drawRoundedRect(ctx, px + 7, py + 7, (pw - 14) * 0.46, (ph - 14) * 0.7, 3);
+      ctx.fill();
       break;
     }
+    case 'counter':
+      drawCounterProp(ctx, px, py, pw, ph);
+      break;
+    case 'chair':
+      drawChairProp(ctx, cx, cy);
+      break;
+    case 'stool':
+      drawStoolProp(ctx, cx, cy);
+      break;
+    case 'fridge':
+      drawFridgeProp(ctx, px, py);
+      break;
+    case 'bookshelf':
+      drawBookshelfProp(ctx, px, py, pw, ph);
+      break;
+    case 'printer':
+      drawPrinterProp(ctx, px, py);
+      break;
+    case 'tv':
+      drawTvProp(ctx, px, py, pw, ph);
+      break;
+    case 'light':
+      drawLightProp(ctx, cx, cy);
+      break;
     case 'plant': {
-      const cx = px + TILE_SIZE / 2;
-      const cy = py + TILE_SIZE / 2;
-      ctx.fillStyle = '#2b2420';
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.beginPath();
+      ctx.ellipse(cx + 1, cy + 6, 9, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#33291f';
       ctx.beginPath();
       ctx.arc(cx, cy, 9, 0, Math.PI * 2);
       ctx.fill();
@@ -292,35 +940,45 @@ function drawProp(
     case 'whiteboard':
     case 'task-terminal':
     case 'activity-screen':
-    case 'repo-rack': {
-      ctx.fillStyle = highlighted ? '#1e3242' : '#182433';
-      drawRoundedRect(ctx, px + 2, py + 3, pw - 4, ph - 6, 5);
-      ctx.fill();
-      ctx.strokeStyle = highlighted ? '#5eead4' : '#3d526b';
-      ctx.lineWidth = highlighted ? 2 : 1.2;
-      ctx.stroke();
-
-      // Surface screen/board detail
-      if (prop.kind === 'whiteboard' || prop.kind === 'mission-board') {
-        ctx.fillStyle = '#dce7f3';
-        ctx.fillRect(px + 8, py + 8, pw - 16, ph - 16);
-        ctx.fillStyle = prop.kind === 'whiteboard' ? '#7c3aed' : '#0f766e';
-        ctx.fillRect(px + 12, py + 11, 22, 3);
-        ctx.fillStyle = '#64748b';
-        ctx.fillRect(px + 12, py + 17, Math.max(12, pw - 32), 2);
-      } else {
-        ctx.fillStyle = '#091119';
-        ctx.fillRect(px + 7, py + 7, pw - 14, ph - 14);
-        ctx.fillStyle = prop.kind === 'repo-rack' ? '#60a5fa' : '#3ddc97';
-        ctx.fillRect(px + 10, py + 11, Math.max(8, pw - 24), 2);
-        ctx.fillStyle = '#a78bfa';
-        ctx.fillRect(px + 10, py + 16, Math.max(6, pw - 30), 2);
-      }
+    case 'repo-rack':
+      drawInteractiveProp(ctx, prop, px, py, pw, ph, highlighted);
       break;
-    }
     default:
       break;
   }
+}
+
+function drawLighting(ctx: CanvasRenderingContext2D, lobby: LobbyMap) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+
+  for (const prop of lobby.props) {
+    if (prop.kind !== 'light') continue;
+    const cx = (prop.x + prop.w / 2) * TILE_SIZE;
+    const cy = (prop.y + prop.h / 2) * TILE_SIZE;
+    const r = TILE_SIZE * 2.6;
+    const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
+    grad.addColorStop(0, 'rgba(255, 214, 150, 0.17)');
+    grad.addColorStop(0.5, 'rgba(255, 205, 140, 0.06)');
+    grad.addColorStop(1, 'rgba(255, 200, 130, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
+
+  for (const prop of lobby.props) {
+    if (prop.kind !== 'window') continue;
+    const cx = (prop.x + prop.w / 2) * TILE_SIZE;
+    const cy = (prop.y + prop.h / 2) * TILE_SIZE;
+    const dir = prop.y === 0 ? 1 : -1;
+    const r = TILE_SIZE * 2.2;
+    const grad = ctx.createRadialGradient(cx, cy + dir * 18, 4, cx, cy + dir * 18, r);
+    grad.addColorStop(0, 'rgba(120, 180, 230, 0.15)');
+    grad.addColorStop(1, 'rgba(120, 180, 230, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
+
+  ctx.restore();
 }
 
 function drawAvatar(ctx: CanvasRenderingContext2D, avatar: RenderAvatar, nowMs: number) {
@@ -996,7 +1654,7 @@ export function RealModeView({
           ctx.fillStyle = '#0c131b';
           ctx.fillRect(0, 0, worldW, worldH);
 
-          // Zones
+          // Zones with textured floors
           const myZone = zoneAt(local.x, local.y, lobby);
           for (const zone of lobby.zones) {
             const zx = zone.x1 * TILE_SIZE;
@@ -1005,6 +1663,11 @@ export function RealModeView({
             const zh = (zone.y2 - zone.y1 + 1) * TILE_SIZE;
             ctx.fillStyle = zone.floorColor;
             ctx.fillRect(zx, zy, zw, zh);
+            const pattern = getFloorPattern(ctx, zone.floorStyle ?? 'carpet');
+            if (pattern) {
+              ctx.fillStyle = pattern;
+              ctx.fillRect(zx, zy, zw, zh);
+            }
 
             if (zone.private) {
               const activePrivate = myZone?.id === zone.id;
@@ -1017,29 +1680,17 @@ export function RealModeView({
 
             // Zone floor watermark label
             ctx.font = '600 9.5px JetBrains Mono, monospace';
-            ctx.fillStyle = zone.private ? 'rgba(196, 181, 253, 0.42)' : 'rgba(148, 163, 184, 0.34)';
+            ctx.fillStyle = zone.private ? 'rgba(196, 181, 253, 0.40)' : 'rgba(148, 163, 184, 0.30)';
             ctx.textAlign = 'left';
             ctx.textBaseline = 'top';
             ctx.fillText(
               zone.private ? `${zone.label.toUpperCase()} · PRIVATE` : zone.label.toUpperCase(),
-              zx + 8,
-              zy + 6,
+              zx + 9,
+              zy + 7,
             );
           }
 
-          // Subtle tile grid
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.024)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          for (let c = 0; c <= MAP_COLS; c += 1) {
-            ctx.moveTo(c * TILE_SIZE, 0);
-            ctx.lineTo(c * TILE_SIZE, worldH);
-          }
-          for (let r = 0; r <= MAP_ROWS; r += 1) {
-            ctx.moveTo(0, r * TILE_SIZE);
-            ctx.lineTo(worldW, r * TILE_SIZE);
-          }
-          ctx.stroke();
+          drawLighting(ctx, lobby);
 
           // Proximity ring around self (when not in private room)
           if (!myZone?.private) {
@@ -1114,6 +1765,20 @@ export function RealModeView({
           ctx.restore();
           ctx.restore();
 
+          // Screen-space vignette to focus the room
+          const vignette = ctx.createRadialGradient(
+            targetW / 2,
+            targetH / 2,
+            Math.min(targetW, targetH) * 0.34,
+            targetW / 2,
+            targetH / 2,
+            Math.max(targetW, targetH) * 0.72,
+          );
+          vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+          vignette.addColorStop(1, 'rgba(0, 0, 0, 0.42)');
+          ctx.fillStyle = vignette;
+          ctx.fillRect(0, 0, targetW, targetH);
+
           // Render Minimap
           const mini = minimapRef.current;
           if (mini) {
@@ -1135,11 +1800,15 @@ export function RealModeView({
                   (zone.y2 - zone.y1 + 1) * sy,
                 );
               }
-              mctx.fillStyle = '#263445';
               for (const prop of lobby.props) {
-                if (prop.kind === 'wall' || prop.kind === 'desk' || prop.kind === 'table') {
-                  mctx.fillRect(prop.x * sx, prop.y * sy, prop.w * sx, prop.h * sy);
-                }
+                if (!prop.solid || prop.kind === 'window' || prop.kind === 'door') continue;
+                mctx.fillStyle =
+                  prop.kind === 'wall'
+                    ? '#2c3b4a'
+                    : prop.kind === 'partition'
+                      ? 'rgba(120, 180, 210, 0.35)'
+                      : '#263445';
+                mctx.fillRect(prop.x * sx, prop.y * sy, prop.w * sx, prop.h * sy);
               }
               for (const av of avatars) {
                 mctx.fillStyle = av.isMe
