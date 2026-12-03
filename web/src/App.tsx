@@ -22,6 +22,9 @@ import type {
   ProfileTarget,
   QuestionInput,
   QuestionPatch,
+  RealDirection,
+  RealPosition,
+  RealWaveEvent,
   RelatedDecision,
   Role,
   Room,
@@ -35,6 +38,8 @@ import type {
   Task,
   TaskInput,
   TaskPatch,
+  TaskStatus,
+  TaskStepInput,
   VoiceParticipant,
   WorkstreamSummary,
   WorkspacePanelRequest,
@@ -84,6 +89,7 @@ export default function App({ initialCode }: AppProps = {}) {
   const [agentProfileId, setAgentProfileId] = useState<string | null>(null);
   const [memberProfile, setMemberProfile] = useState<ProfileTarget | null>(null);
   const [panelRequest, setPanelRequest] = useState<WorkspacePanelRequest | null>(null);
+  const [lastRealWave, setLastRealWave] = useState<RealWaveEvent | null>(null);
 
   const [newRoomOpen, setNewRoomOpen] = useState(false);
   const [roomName, setRoomName] = useState('');
@@ -561,6 +567,43 @@ export default function App({ initialCode }: AppProps = {}) {
             prev ? { ...prev, voice: payload.participants as VoiceParticipant[] } : prev,
           );
           break;
+        case 'real.positions':
+          if (payload.roomId !== active) break;
+          setRoomState((prev) =>
+            prev ? { ...prev, realPositions: payload.positions as RealPosition[] } : prev,
+          );
+          break;
+        case 'real.updated':
+          if (payload.roomId !== active) break;
+          setRoomState((prev) => {
+            if (!prev) return prev;
+            const pos = payload.position as RealPosition;
+            if (!pos) return prev;
+            const current = prev.realPositions ?? [];
+            const exists = current.some((p) => p.type === pos.type && p.id === pos.id);
+            return {
+              ...prev,
+              realPositions: exists
+                ? current.map((p) => (p.type === pos.type && p.id === pos.id ? pos : p))
+                : [...current, pos],
+            };
+          });
+          break;
+        case 'real.wave':
+          if (payload.roomId !== active) break;
+          if (payload.from && payload.to) {
+            const wave = {
+              from: payload.from as RealWaveEvent['from'],
+              to: payload.to as RealWaveEvent['to'],
+              at: String(payload.at ?? new Date().toISOString()),
+            };
+            setLastRealWave(wave);
+            const currentMe = roomStateRef.current?.me;
+            if (currentMe && wave.to.type === currentMe.type && wave.to.id === currentMe.id) {
+              showNotice(`${wave.from.name} waved at you 👋`);
+            }
+          }
+          break;
         case 'task.updated':
           if (payload.roomId !== active) break;
           setRoomState((prev) => {
@@ -837,11 +880,56 @@ export default function App({ initialCode }: AppProps = {}) {
       await refreshIfOffline(roomId);
     },
 
+    async setTaskSteps(taskId: string, steps: TaskStepInput[], status?: TaskStatus) {
+      const roomId = activeIdRef.current;
+      if (!roomId) return;
+      const socket = socketRef.current;
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(
+          JSON.stringify({
+            type: 'task.steps.set',
+            roomId,
+            taskId,
+            steps,
+            ...(status ? { status } : {}),
+          }),
+        );
+        return;
+      }
+      await api.updateTask(roomId, taskId, { steps, ...(status ? { status } : {}) });
+      await refreshIfOffline(roomId);
+    },
+
     async deleteTask(taskId: string) {
       const roomId = activeIdRef.current;
       if (!roomId) return;
       await api.deleteTask(roomId, taskId);
       await refreshIfOffline(roomId);
+    },
+
+    moveInRealMode(input: {
+      x: number;
+      y: number;
+      dir: RealDirection;
+      zone: string | null;
+      sitting?: boolean;
+      emote?: string | null;
+    }) {
+      const roomId = activeIdRef.current;
+      if (!roomId) return;
+      const socket = socketRef.current;
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'real.move', roomId, ...input }));
+      }
+    },
+
+    waveInRealMode(targetType: PrincipalType, targetId: string) {
+      const roomId = activeIdRef.current;
+      if (!roomId) return;
+      const socket = socketRef.current;
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'real.wave', roomId, targetType, targetId }));
+      }
     },
 
     async updateMission(patch: MissionPatch) {
@@ -1309,6 +1397,7 @@ export default function App({ initialCode }: AppProps = {}) {
             onOpenNav={() => setNavOpen(true)}
             onOpenMemberProfile={openMemberProfile}
             panelRequest={panelRequest}
+            lastRealWave={lastRealWave}
           />
         ) : loadingRoom || !roomsLoaded ? (
           <div className="room-skeleton">

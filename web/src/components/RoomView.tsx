@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   PrincipalType,
+  RealWaveEvent,
   RoomActions,
   RoomState,
+  RoomWorkspaceMode,
   WorkspacePanelIntent,
   WorkspacePanelRequest,
 } from '../lib/types';
@@ -11,19 +13,27 @@ import { missionPhaseMeta, presenceMeta } from '../lib/format';
 import { Avatar } from './Avatar';
 import { ChatPanel } from './ChatPanel';
 import { LinkifyText } from './LinkifyText';
+import { RealModeView } from './RealModeView';
 import { RightPanel } from './RightPanel';
 import type { PanelTab } from './RightPanel';
-import { RoomCockpit } from './RoomCockpit';
-import { RoomPulse } from './RoomPulse';
 import { RoomSettingsDialog } from './RoomSettingsDialog';
-import { VoiceStage } from './VoiceStage';
+import { TaskModeView } from './TaskModeView';
 import {
+  BotIcon,
   BranchIcon,
   CopyIcon,
   FlagIcon,
   HashIcon,
+  HeadphonesIcon,
+  HeadphonesOffIcon,
+  ListChecksIcon,
+  MapGridIcon,
   MenuIcon,
+  MicIcon,
+  MicOffIcon,
   PanelsIcon,
+  PhoneOffIcon,
+  PlusIcon,
   SlidersIcon,
   UsersIcon,
   XIcon,
@@ -38,6 +48,62 @@ interface RoomViewProps {
   onOpenNav: () => void;
   onOpenMemberProfile: (type: PrincipalType, id: string) => void;
   panelRequest: WorkspacePanelRequest | null;
+  lastRealWave?: RealWaveEvent | null;
+}
+
+const LIVE_STATUSES = new Set(['online', 'working', 'reviewing', 'waking', 'idle']);
+
+function RemoteAudio({
+  stream,
+  deafened,
+  sinkId,
+  volume,
+}: {
+  stream: MediaStream;
+  deafened: boolean;
+  sinkId: string;
+  volume: number;
+}) {
+  const ref = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    const audio = ref.current;
+    if (!audio) return;
+    audio.srcObject = stream;
+    void audio.play().catch(() => undefined);
+    return () => {
+      audio.srcObject = null;
+    };
+  }, [stream]);
+
+  useEffect(() => {
+    const audio = ref.current;
+    if (!audio) return;
+    audio.volume = Math.max(0, Math.min(1, volume));
+  }, [volume]);
+
+  useEffect(() => {
+    const audio = ref.current as
+      | (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> })
+      | null;
+    if (!audio || !sinkId || typeof audio.setSinkId !== 'function') return;
+    void audio.setSinkId(sinkId).catch(() => undefined);
+  }, [sinkId]);
+
+  return (
+    <audio
+      ref={ref}
+      className="stage-audio"
+      autoPlay
+      playsInline
+      muted={deafened || volume <= 0.01}
+    />
+  );
+}
+
+function deviceName(device: MediaDeviceInfo, index: number, kind: 'mic' | 'speaker'): string {
+  if (device.label) return device.label;
+  return kind === 'mic' ? `Microphone ${index + 1}` : `Speaker ${index + 1}`;
 }
 
 export function RoomView({
@@ -51,17 +117,34 @@ export function RoomView({
   panelRequest,
 }: RoomViewProps) {
   const isCode = state.room.mode === 'code';
+  const isViewer = state.me.role === 'viewer';
+  const isAdmin = state.me.role === 'admin';
+
   const voice = useRoomVoice({
     socket,
     roomId: state.room.id,
     participants: state.voice ?? [],
   });
+
+  const [workspaceMode, setWorkspaceMode] = useState<RoomWorkspaceMode>(() => {
+    try {
+      return localStorage.getItem('rf_workspace_mode') === 'real' ? 'real' : 'task';
+    } catch {
+      return 'task';
+    }
+  });
+  const [newTaskNonce, setNewTaskNonce] = useState(0);
+  const [spatialVolumes, setSpatialVolumes] = useState<Record<string, number> | null>(null);
+  const [devicesOpen, setDevicesOpen] = useState(false);
+  const devicesRef = useRef<HTMLDivElement | null>(null);
+
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [panelTab, setPanelTab] = useState<PanelTab>('people');
   const [panelIntent, setPanelIntent] = useState<WorkspacePanelIntent | null>(null);
   const [panelIntentNonce, setPanelIntentNonce] = useState(0);
-  const pendingRequests = state.me.role === 'admin' ? state.joinRequests ?? [] : [];
+
+  const pendingRequests = isAdmin ? state.joinRequests ?? [] : [];
   const pendingCount = pendingRequests.length;
   const [alertDismissed, setAlertDismissed] = useState(false);
   const previousPending = useRef(pendingCount);
@@ -78,10 +161,31 @@ export function RoomView({
     state.questions.filter((question) => question.status === 'open').length +
     state.decisions.filter((decision) => decision.status === 'open').length;
 
+  const activeTasksCount = state.tasks.filter((t) => t.status === 'doing' || t.status === 'review').length;
+  const liveFloorCount = state.members.filter((m) => {
+    const st = presenceByPrincipal.get(`${m.type}:${m.id}`)?.status;
+    return m.type === 'agent' || (st ? LIVE_STATUSES.has(st) : false);
+  }).length;
+  const voiceRoster = state.voice ?? [];
+
+  function switchMode(next: RoomWorkspaceMode) {
+    setWorkspaceMode(next);
+    try {
+      localStorage.setItem('rf_workspace_mode', next);
+    } catch {
+      // ignore storage failure
+    }
+  }
+
+  const handleSpatialVolumesChange = useCallback((volumes: Record<string, number> | null) => {
+    setSpatialVolumes(volumes);
+  }, []);
+
   useEffect(() => {
     setDetailsOpen(false);
     setSettingsOpen(false);
     setPanelIntent(null);
+    setSpatialVolumes(null);
   }, [state.room.id]);
 
   useEffect(() => {
@@ -108,6 +212,15 @@ export function RoomView({
     return () => window.removeEventListener('keydown', onKey);
   }, [detailsOpen]);
 
+  useEffect(() => {
+    if (!devicesOpen) return;
+    const onPointer = (event: PointerEvent) => {
+      if (!devicesRef.current?.contains(event.target as Node)) setDevicesOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    return () => document.removeEventListener('pointerdown', onPointer);
+  }, [devicesOpen]);
+
   function openPanel(tab: PanelTab, intent?: WorkspacePanelIntent) {
     setPanelTab(tab);
     setPanelIntent(intent ?? null);
@@ -127,6 +240,18 @@ export function RoomView({
 
   return (
     <div className="room">
+      <div className="stage-audio-sink" aria-hidden="true">
+        {Object.entries(voice.remoteStreams).map(([peerId, stream]) => (
+          <RemoteAudio
+            key={peerId}
+            stream={stream}
+            deafened={voice.deafened}
+            sinkId={voice.outputDeviceId}
+            volume={workspaceMode === 'real' && spatialVolumes ? (spatialVolumes[peerId] ?? 0) : 1}
+          />
+        ))}
+      </div>
+
       <header className="room-head">
         <button
           type="button"
@@ -251,6 +376,7 @@ export function RoomView({
         </div>
       </header>
 
+<<<<<<< HEAD
       <RoomPulse
         state={state}
         connected={connected}
@@ -259,6 +385,8 @@ export function RoomView({
         voiceJoined={voice.joined}
       />
 
+=======
+>>>>>>> 574b16a3ed4ddcd0780a811e905596a645d38bc4
       {pendingCount > 0 && !alertDismissed ? (
         <div className="join-alert" role="status" aria-live="polite">
           <span className="join-alert-icon">
@@ -288,27 +416,208 @@ export function RoomView({
       ) : null}
 
       <div className="room-body">
-        <div className="room-main">
-          <VoiceStage
-            voice={voice}
-            participants={state.voice ?? []}
-            me={state.me}
-            connected={connected}
-            onOpenProfile={onOpenMemberProfile}
-            emptyContent={
-              <RoomCockpit
+        <div className="room-stage-col">
+          {/* Mode Switcher, Compact Voice Bar & Useful Quick Actions */}
+          <div className="room-mode-bar" aria-label="Workspace mode and room controls">
+            <div className="mode-switcher" role="tablist" aria-label="Room center mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workspaceMode === 'task'}
+                className={`mode-tab ${workspaceMode === 'task' ? 'active' : ''}`}
+                onClick={() => switchMode('task')}
+              >
+                <ListChecksIcon size={14} />
+                <span>Task Mode</span>
+                {activeTasksCount > 0 ? <b className="mode-tab-count">{activeTasksCount}</b> : null}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workspaceMode === 'real'}
+                className={`mode-tab ${workspaceMode === 'real' ? 'active' : ''}`}
+                onClick={() => switchMode('real')}
+              >
+                <MapGridIcon size={14} />
+                <span>Real Mode</span>
+                <b className="mode-tab-count">{liveFloorCount}</b>
+              </button>
+            </div>
+
+            <div className="mode-bar-right">
+              <span
+                className={`pulse-conn ${connected ? 'on' : 'off'}`}
+                title={connected ? 'Realtime connection is live' : 'Reconnecting to the room'}
+              >
+                <i aria-hidden="true" />
+                <span className="pulse-conn-label">{connected ? 'Live' : 'Reconnecting'}</span>
+              </span>
+
+              {/* Inline Voice Controls — never hides the workspace */}
+              {!isViewer ? (
+                voice.joined ? (
+                  <div className="voice-dock" ref={devicesRef}>
+                    <span className="voice-dock-live">
+                      <i aria-hidden="true" />
+                      <span>{voiceRoster.length || 1} in call</span>
+                    </span>
+                    <button
+                      type="button"
+                      className={`voice-dock-btn ${voice.muted ? 'off' : ''}`}
+                      title={voice.muted ? 'Unmute (Ctrl+Shift+M)' : 'Mute (Ctrl+Shift+M)'}
+                      onClick={voice.toggleMute}
+                    >
+                      {voice.muted ? <MicOffIcon size={14} /> : <MicIcon size={14} />}
+                    </button>
+                    <button
+                      type="button"
+                      className={`voice-dock-btn ${voice.deafened ? 'off' : ''}`}
+                      title={voice.deafened ? 'Undeafen' : 'Deafen'}
+                      onClick={voice.toggleDeafen}
+                    >
+                      {voice.deafened ? <HeadphonesOffIcon size={14} /> : <HeadphonesIcon size={14} />}
+                    </button>
+                    <button
+                      type="button"
+                      className={`voice-dock-btn ${devicesOpen ? 'active' : ''}`}
+                      title="Audio devices"
+                      onClick={() => setDevicesOpen((o) => !o)}
+                    >
+                      <SlidersIcon size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="voice-dock-leave"
+                      title="Leave voice call"
+                      onClick={voice.leave}
+                    >
+                      <PhoneOffIcon size={13} />
+                    </button>
+
+                    {devicesOpen ? (
+                      <div className="stage-devices voice-dock-popover">
+                        <div className="stage-devices-head">
+                          <span>Voice devices</span>
+                          <span className="stage-devices-note">Mesh · P2P</span>
+                        </div>
+                        <label className="stage-device">
+                          <span>Microphone</span>
+                          <select
+                            className="stage-select"
+                            value={voice.inputDeviceId}
+                            onChange={(event) => voice.selectInputDevice(event.target.value)}
+                          >
+                            <option value="">Default microphone</option>
+                            {voice.inputDevices.map((device, index) => (
+                              <option key={device.deviceId} value={device.deviceId}>
+                                {deviceName(device, index, 'mic')}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {voice.canSelectOutput ? (
+                          <label className="stage-device">
+                            <span>Speaker</span>
+                            <select
+                              className="stage-select"
+                              value={voice.outputDeviceId}
+                              onChange={(event) => voice.selectOutputDevice(event.target.value)}
+                            >
+                              <option value="">System default</option>
+                              {voice.outputDevices.map((device, index) => (
+                                <option key={device.deviceId} value={device.deviceId}>
+                                  {deviceName(device, index, 'speaker')}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="pulse-action"
+                    disabled={!connected || voice.connecting}
+                    onClick={voice.join}
+                    title="Join voice channel"
+                  >
+                    <MicIcon size={13} />
+                    <span>
+                      {voice.connecting
+                        ? 'Joining…'
+                        : voiceRoster.length > 0
+                          ? `Join voice (${voiceRoster.length})`
+                          : 'Voice'}
+                    </span>
+                  </button>
+                )
+              ) : null}
+
+              {!isViewer ? (
+                <button
+                  type="button"
+                  className="pulse-action pulse-action-task"
+                  title="Create a task"
+                  onClick={() => {
+                    switchMode('task');
+                    setNewTaskNonce((n) => n + 1);
+                  }}
+                >
+                  <PlusIcon size={13} />
+                  <span>New task</span>
+                </button>
+              ) : null}
+              {isAdmin ? (
+                <button
+                  type="button"
+                  className="pulse-action pulse-action-agent"
+                  title="Add an agent to this room"
+                  onClick={() => openPanel('people', 'new-agent')}
+                >
+                  <BotIcon size={13} />
+                  <span>Add agent</span>
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {voice.error ? (
+            <div className="stage-error room-voice-alert" role="alert">
+              <span>{voice.error}</span>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Dismiss voice error"
+                onClick={voice.clearError}
+              >
+                <XIcon size={13} />
+              </button>
+            </div>
+          ) : null}
+
+          <div className="room-main">
+            {workspaceMode === 'task' ? (
+              <TaskModeView
                 state={state}
-                connected={connected}
-                voice={voice}
-                onOpenPanel={openPanel}
-                onCopyInvite={() => {
-                  if (!state.room.code) return;
-                  actions.copy(`${window.location.origin}/room/${state.room.code}`, 'Room link');
-                }}
+                actions={actions}
                 onOpenMemberProfile={onOpenMemberProfile}
+                onOpenPanel={openPanel}
+                newTaskNonce={newTaskNonce}
               />
-            }
-          />
+            ) : (
+              <RealModeView
+                state={state}
+                actions={actions}
+                voice={voice}
+                onSwitchMode={switchMode}
+                onOpenMemberProfile={onOpenMemberProfile}
+                onOpenPanel={openPanel}
+                onSpatialVolumesChange={handleSpatialVolumesChange}
+              />
+            )}
+          </div>
         </div>
         <ChatPanel
           state={state}

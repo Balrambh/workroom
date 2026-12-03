@@ -80,15 +80,41 @@ function maybeHandleTask(task) {
   if (task.status !== 'doing' || handledTasks.has(task.id)) return;
   handledTasks.add(task.id);
 
-  log(`picking up task “${task.title}”`);
-  setPresence('working', `Working on: ${task.title}`, task.id);
+  const steps =
+    Array.isArray(task.steps) && task.steps.length > 0
+      ? task.steps.map((s) => ({ id: s.id, title: s.title, status: 'pending', detail: s.detail }))
+      : [
+          { title: 'Inspect target scope and context', status: 'pending' },
+          { title: 'Implement requested changes', status: 'pending' },
+          { title: 'Verify checks and edge cases', status: 'pending' },
+          { title: 'Report completion to room', status: 'pending' },
+        ];
 
-  setTimeout(async () => {
-    log(`moving task “${task.title}” to review`);
-    await patchTask(task.id, { status: 'review' });
-    postMessage(`I finished work on “${task.title}” and moved it to Review.`);
-    setPresence('online', 'Ready for the next instruction');
-  }, 1200);
+  log(`picking up task “${task.title}” (${steps.length} steps)`);
+  send({ type: 'real.move', ...(roomId ? { roomId } : {}), x: 16, y: 5, dir: 'down', zone: 'dev-pods', sitting: true });
+
+  const runStep = async (index) => {
+    if (index >= steps.length) {
+      log(`moving task “${task.title}” to review`);
+      await patchTask(task.id, { status: 'review', steps });
+      postMessage(`Completed all ${steps.length} steps for “${task.title}” and moved it to Review.`);
+      setPresence('online', 'Ready for the next instruction');
+      send({ type: 'real.move', ...(roomId ? { roomId } : {}), x: 26, y: 7, dir: 'left', zone: 'meeting-room', sitting: false });
+      return;
+    }
+
+    steps[index].status = 'in_progress';
+    setPresence('working', `Step ${index + 1}/${steps.length}: ${steps[index].title}`, task.id);
+    send({ type: 'task.steps.set', ...(roomId ? { roomId } : {}), taskId: task.id, steps });
+
+    setTimeout(() => {
+      steps[index].status = 'done';
+      send({ type: 'task.steps.set', ...(roomId ? { roomId } : {}), taskId: task.id, steps });
+      void runStep(index + 1);
+    }, 1500);
+  };
+
+  void runStep(0);
 }
 
 function maybeReply(message) {

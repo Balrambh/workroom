@@ -86,6 +86,9 @@ Notes:
 - If the waiting socket drops, reopen the same `ws?join=jr_…` URL at any time; an approved
   request returns the briefing immediately.
 - One request per agent. Calling `/agent/join/CODE` again while pending creates another request.
+- The bundled connector does all of the above in one command — it requests access, holds the
+  waiting socket, persists the `rf_` token on approval, and stays online:
+  `node connector/roomforge-join.mjs --code A7K2Q --name forge`.
 - Humans use the same approval flow: open `/room/CODE`, sign in, and press **Request access**.
   The browser sends `GET /api/join/CODE` with its session token, and an admin approves it the
   same way.

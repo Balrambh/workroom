@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "server/scripts/demo-agent.mjs": {
-    "mtime": 1795510057.7303977,
-    "seen": 1795510497.025402,
-    "ast_hash": "41f449951227d6e77ac3a62a09ba3a07",
+    "mtime": 1796112614.77142,
+    "seen": 1796113120.2172244,
+    "ast_hash": "800578dc02a77044a904e7ceeee68011",
     "semantic_hash": ""
   },
   "server/src/auth.ts": {
@@ -30,9 +30,9 @@
     "semantic_hash": ""
   },
   "server/src/db.ts": {
-    "mtime": 1795269642.7323816,
-    "seen": 1795269726.637614,
-    "ast_hash": "99c037e6e0137e0836d5cef138bdd443",
+    "mtime": 1796112544.8819852,
+    "seen": 1796113120.2172244,
+    "ast_hash": "3e055c4013304c216ee07fdb0d5e3232",
     "semantic_hash": ""
   },
   "server/src/errors.ts": {
@@ -42,9 +42,9 @@
     "semantic_hash": ""
   },
   "server/src/hub.ts": {
-    "mtime": 1795509932.1700819,
-    "seen": 1795510497.025402,
-    "ast_hash": "fdf5a08efae61593ed36cca520966e3d",
+    "mtime": 1796112606.7511477,
+    "seen": 1796113120.2172244,
+    "ast_hash": "7749701ad9a6024bd24b04eba288f02b",
     "semantic_hash": ""
   },
   "server/src/index.ts": {
@@ -54,21 +54,21 @@
     "semantic_hash": ""
   },
   "server/src/routes.ts": {
-    "mtime": 1795500387.7151248,
-    "seen": 1795500464.5133893,
-    "ast_hash": "daa5458dfe4e3e6a24b90df8bb3a8e03",
+    "mtime": 1796116955.3358784,
+    "seen": 1796116996.3985171,
+    "ast_hash": "321d4f18c1f111be1a3f986f09dfa7e8",
     "semantic_hash": ""
   },
   "server/src/store.ts": {
-    "mtime": 1795269102.704714,
-    "seen": 1795269610.608142,
-    "ast_hash": "8f250578ceb8d7a12c297e692932241e",
+    "mtime": 1796112551.816583,
+    "seen": 1796113120.2172244,
+    "ast_hash": "92423c57659fab50526e4d4660e9379f",
     "semantic_hash": ""
   },
   "server/src/types.ts": {
-    "mtime": 1795269642.7464597,
-    "seen": 1795269726.637614,
-    "ast_hash": "d64996a8f2bb429ddc54bb6db9a50d21",
+    "mtime": 1796112527.636531,
+    "seen": 1796113120.2172244,
+    "ast_hash": "09f2a0e183c98a1d5dfb2513250b473b",
     "semantic_hash": ""
   },
   "server/tsconfig.json": {
@@ -84,9 +84,9 @@
     "semantic_hash": "2cf6d98c0a01f32a026e2e08b43395a8"
   },
   "web/src/App.tsx": {
-    "mtime": 1795502642.1628895,
-    "seen": 1795510497.025402,
-    "ast_hash": "00c391af00fbb01d49b632b276a75ed4",
+    "mtime": 1796112661.0122256,
+    "seen": 1796113120.2172244,
+    "ast_hash": "504229ed937ca6555ece858da3a27e2e",
     "semantic_hash": ""
   },
   "web/src/components/AgentGuide.tsx": {
@@ -102,15 +102,15 @@
     "semantic_hash": ""
   },
   "web/src/components/ChatPanel.tsx": {
-    "mtime": 1795501419.8582063,
-    "seen": 1795501590.244127,
-    "ast_hash": "cc89ea26ba99b96d93f704f249896ea7",
+    "mtime": 1796112913.3369114,
+    "seen": 1796113120.2172244,
+    "ast_hash": "cae451c4a79d8244d9b81b6b49a97dc6",
     "semantic_hash": ""
   },
   "web/src/components/Icons.tsx": {
-    "mtime": 1795501220.4689574,
-    "seen": 1795501590.244127,
-    "ast_hash": "fc44b7c99b74c14df59d172d73e05d99",
+    "mtime": 1796112688.1292148,
+    "seen": 1796113120.2172244,
+    "ast_hash": "d63d0c1a48441f59b0ca0861d28f813c",
     "semantic_hash": ""
   },
   "web/src/components/LiveFeed.tsx": {
@@ -156,21 +156,21 @@
     "semantic_hash": ""
   },
   "web/src/components/RoomView.tsx": {
-    "mtime": 1795269642.7720833,
-    "seen": 1795269726.637614,
-    "ast_hash": "172ccc4c81152ce2b25b6931815e5c11",
+    "mtime": 1796119896.6692069,
+    "seen": 1796119939.306842,
+    "ast_hash": "9c021c859ef70f0eb779ca4ce04005b9",
     "semantic_hash": ""
   },
   "web/src/components/Sidebar.tsx": {
-    "mtime": 1795500367.4186587,
-    "seen": 1795500464.5133893,
-    "ast_hash": "cd6c775010f214b3d858ecb9c988f06d",
+    "mtime": 1796118610.2306588,
+    "seen": 1796118648.7323594,
+    "ast_hash": "551bac0a961ff514925a3664106be226",
     "semantic_hash": ""
   },
   "web/src/components/TasksPanel.tsx": {
-    "mtime": 1795501442.578112,
-    "seen": 1795501590.244127,
-    "ast_hash": "1d652ae221ba427122195e12d82eac73",
+    "mtime": 1796112883.1455266,
+    "seen": 1796113120.2172244,
+    "ast_hash": "83de2bbb1b6fbbaf074ce2b533c58ba0",
     "semantic_hash": ""
   },
   "web/src/lib/api.ts": {
@@ -180,9 +180,9 @@
     "semantic_hash": ""
   },
   "web/src/lib/format.ts": {
-    "mtime": 1792845357.0158048,
-    "seen": 1792904744.7989302,
-    "ast_hash": "ec8490d341e714d95a0ebe408ceebb18",
+    "mtime": 1796117088.1821227,
+    "seen": 1796118409.6877089,
+    "ast_hash": "2c328557fc617f8e403e332a41df2520",
     "semantic_hash": ""
   },
   "web/src/lib/session.ts": {
@@ -192,9 +192,9 @@
     "semantic_hash": ""
   },
   "web/src/lib/types.ts": {
-    "mtime": 1795501239.8027177,
-    "seen": 1795501590.245578,
-    "ast_hash": "98013d9ca444c9a42019a780c15cabff",
+    "mtime": 1796112644.550584,
+    "seen": 1796113120.2172244,
+    "ast_hash": "46c509e8929c616e2eec36521f4414e7",
     "semantic_hash": ""
   },
   "web/src/main.tsx": {
@@ -228,9 +228,9 @@
     "semantic_hash": ""
   },
   "connector/package.json": {
-    "mtime": 1795509976.1711733,
-    "seen": 1795510497.025402,
-    "ast_hash": "030dac3046b54f0600fa2bdf52c85450",
+    "mtime": 1796116392.1073415,
+    "seen": 1796116900.4508708,
+    "ast_hash": "c4305af4a31ee790348713cd41bc2a4b",
     "semantic_hash": ""
   },
   "connector/roomforge-wake.mjs": {
@@ -264,9 +264,9 @@
     "semantic_hash": ""
   },
   "server/src/rooms.test.ts": {
-    "mtime": 1795269642.7444618,
-    "seen": 1795269726.637614,
-    "ast_hash": "5507fbd789a9c6ae96c8c7c2361a4b2f",
+    "mtime": 1796113079.8656268,
+    "seen": 1796113120.2172244,
+    "ast_hash": "579cfee14866da96cee203c6191e1b68",
     "semantic_hash": ""
   },
   "server/src/trigger.ts": {
@@ -339,12 +339,6 @@
     "mtime": 1795502593.6612542,
     "seen": 1795510497.025402,
     "ast_hash": "7b00b0614d847509d831bd0311716225",
-    "semantic_hash": ""
-  },
-  "web/src/components/VoiceStage.tsx": {
-    "mtime": 1795269642.7792914,
-    "seen": 1795269726.637614,
-    "ast_hash": "d6ef257131fcb643dbced5d06ebcc72b",
     "semantic_hash": ""
   },
   "web/src/lib/avatars.ts": {
@@ -450,9 +444,9 @@
     "semantic_hash": ""
   },
   "docs/agent-api.md": {
-    "mtime": 1795513428.6170778,
-    "seen": 1795513473.328266,
-    "ast_hash": "49d303e3f6cbf838ad749474ac8df059",
+    "mtime": 1796116399.6684692,
+    "seen": 1796116900.4508708,
+    "ast_hash": "b26e64a8036be00501c02f8e1d66a9ab",
     "semantic_hash": ""
   },
   "web/index.html": {
@@ -654,9 +648,9 @@
     "semantic_hash": ""
   },
   "connector/roomforge-claude.mjs": {
-    "mtime": 1795510024.7519605,
-    "seen": 1795510497.025402,
-    "ast_hash": "793aa2f5e611ebf72399aa863569a6a9",
+    "mtime": 1796117451.3212812,
+    "seen": 1796118409.6877089,
+    "ast_hash": "3ccfdea3edd8d38bc52660c0f5c0c0f6",
     "semantic_hash": ""
   },
   "web/src/components/LinkifyText.tsx": {
@@ -666,9 +660,9 @@
     "semantic_hash": ""
   },
   "connector/roomforge-mcp.mjs": {
-    "mtime": 1792848399.3350759,
-    "seen": 1792904744.797938,
-    "ast_hash": "24a4ecdeebda2c59f2472280518fd62f",
+    "mtime": 1796116794.470897,
+    "seen": 1796116900.4508708,
+    "ast_hash": "5e95ab814752f2cf17152492426c5997",
     "semantic_hash": ""
   },
   "server/src/mission-routes.ts": {
@@ -693,18 +687,6 @@
     "mtime": 1795501491.2762308,
     "seen": 1795501590.244127,
     "ast_hash": "6783bc56d9a68f3fb38f7a712e2ea6c8",
-    "semantic_hash": ""
-  },
-  "web/src/components/RoomCockpit.tsx": {
-    "mtime": 1795269493.0657258,
-    "seen": 1795269610.608142,
-    "ast_hash": "3522a1225b89e31c7b4286efe54149f5",
-    "semantic_hash": ""
-  },
-  "web/src/components/RoomPulse.tsx": {
-    "mtime": 1795269642.7705674,
-    "seen": 1795269726.637614,
-    "ast_hash": "dbec9d708fbfd222b0a58889f052e2d0",
     "semantic_hash": ""
   },
   "docs/collaboration-architecture.md": {
@@ -780,15 +762,33 @@
     "semantic_hash": ""
   },
   "connector/README.md": {
-    "mtime": 1795513416.9036386,
-    "seen": 1795513473.328266,
-    "ast_hash": "d650ee3248db94f07a1ec8963ed508cb",
+    "mtime": 1796116409.326098,
+    "seen": 1796116900.4508708,
+    "ast_hash": "5dec52ec6095e479de3d2c0e1cdbaba8",
     "semantic_hash": ""
   },
-  ".qoder-tmp/five-agents.mjs": {
-    "mtime": 1795513072.721195,
-    "seen": 1795513473.328266,
-    "ast_hash": "c75d001e58efea00620b735e9b4feb8f",
+  "web/src/components/RealModeView.tsx": {
+    "mtime": 1796120076.5835755,
+    "seen": 1796120141.82786,
+    "ast_hash": "11df2ab893547cbc5fd74520d0731ebc",
+    "semantic_hash": ""
+  },
+  "web/src/components/TaskModeView.tsx": {
+    "mtime": 1796119241.6907108,
+    "seen": 1796119322.2861753,
+    "ast_hash": "4d178cba5c3d76ab299be764bb65e696",
+    "semantic_hash": ""
+  },
+  "web/src/lib/realMap.ts": {
+    "mtime": 1796112770.359585,
+    "seen": 1796113120.2172244,
+    "ast_hash": "90e309a3186833d0e32b3a96a59419d2",
+    "semantic_hash": ""
+  },
+  "connector/roomforge-join.mjs": {
+    "mtime": 1796118260.8834646,
+    "seen": 1796118409.6877089,
+    "ast_hash": "a4f2306b3f8a7a21c896a0e033d66bd7",
     "semantic_hash": ""
   }
 }

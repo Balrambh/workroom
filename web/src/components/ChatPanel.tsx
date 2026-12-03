@@ -11,11 +11,9 @@ import {
   ChatIcon,
   CheckIcon,
   ChevronDownIcon,
+  CodeIcon,
   CopyIcon,
-  DoubleCheckIcon,
   LightbulbIcon,
-  MicIcon,
-  PaperclipIcon,
   PencilIcon,
   PlusIcon,
   ReplyIcon,
@@ -198,17 +196,14 @@ export function ChatPanel({ state, actions, onOpenProfile }: ChatPanelProps) {
   const [requestingChat, setRequestingChat] = useState(false);
   const [chatRequested, setChatRequested] = useState(false);
 
-  // WhatsApp features state
+  // Reply & composer helpers
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [activeEmojiCategory, setActiveEmojiCategory] = useState(0);
   const [activeReactionPickerMsgId, setActiveReactionPickerMsgId] = useState<string | null>(null);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [unreadWhileScrolled, setUnreadWhileScrolled] = useState(0);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
-  const [recordingVoice, setRecordingVoice] = useState(false);
-  const [voiceSeconds, setVoiceSeconds] = useState(0);
 
   // Reactions store per room in localStorage (msgId -> { emoji: [userIds] })
   const reactionsKey = `rf_reactions_${state.room.id}`;
@@ -242,18 +237,6 @@ export function ChatPanel({ state, actions, onOpenProfile }: ChatPanelProps) {
       // ignore
     }
   }, [reactionsKey, reactions]);
-
-  // Handle voice recording timer
-  useEffect(() => {
-    if (!recordingVoice) {
-      setVoiceSeconds(0);
-      return;
-    }
-    const timer = setInterval(() => {
-      setVoiceSeconds((s) => s + 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [recordingVoice]);
 
   const filteredMentions = useMemo(() => {
     if (!showMentions) return [];
@@ -530,21 +513,7 @@ export function ChatPanel({ state, actions, onOpenProfile }: ChatPanelProps) {
     setText('');
     setReplyingTo(null);
     setShowEmojiPicker(false);
-    setShowAttachMenu(false);
     inputRef.current?.focus();
-  }
-
-  function handleVoiceNoteSend() {
-    if (readOnly) return;
-    const duration = voiceSeconds > 0 ? voiceSeconds : 3;
-    const mins = Math.floor(duration / 60);
-    const secs = duration % 60;
-    const formatted = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
-    const voiceContent = `🎙️ *Voice Note* (${formatted})\nAudio message transcribed: "Room sync note update"`;
-    actions.sendMessage(voiceContent, 'chat');
-    setRecordingVoice(false);
-    setVoiceSeconds(0);
-    actions.notify('Voice note sent to room');
   }
 
   function toggleSearch() {
@@ -852,7 +821,7 @@ export function ChatPanel({ state, actions, onOpenProfile }: ChatPanelProps) {
               <ChatIcon size={24} />
             </span>
             <h3>No messages yet</h3>
-            <p>Send a message, an instruction, or audio note to get started.</p>
+            <p>Start a conversation, send an @agent instruction, or float a suggestion.</p>
           </div>
         ) : null}
 
@@ -1075,11 +1044,6 @@ export function ChatPanel({ state, actions, onOpenProfile }: ChatPanelProps) {
                       <span className="wa-msg-meta">
                         {message.editedAt ? <span className="wa-edited">edited </span> : null}
                         <span className="wa-time">{clockTime(message.createdAt)}</span>
-                        {isMe ? (
-                          <span className="wa-ticks read" title="Delivered & Read">
-                            <DoubleCheckIcon size={14} />
-                          </span>
-                        ) : null}
                       </span>
                     </div>
                   )}
@@ -1367,211 +1331,108 @@ export function ChatPanel({ state, actions, onOpenProfile }: ChatPanelProps) {
               </div>
             ) : null}
 
-            {/* WhatsApp Attachment Menu */}
-            {showAttachMenu ? (
-              <div className="wa-attach-palette">
+            {/* Direct Message Kind Bar */}
+            <div className="chat-kind-bar" role="group" aria-label="Message type">
+              {KIND_OPTIONS.map((option) => {
+                const Icon = option.icon;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`chat-kind-btn ${kind === option.value ? `active kind-${option.value}` : ''}`}
+                    title={option.hint}
+                    onClick={() => setKind(option.value)}
+                  >
+                    <Icon size={12} />
+                    <span>{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="wa-composer-row">
+              <div className="wa-composer-pill">
                 <button
                   type="button"
-                  className={`wa-attach-item ${kind === 'chat' ? 'active' : ''}`}
-                  onClick={() => {
-                    setKind('chat');
-                    setShowAttachMenu(false);
-                  }}
+                  className={`wa-pill-btn ${showEmojiPicker ? 'active' : ''}`}
+                  title="Emojis"
+                  onClick={() => setShowEmojiPicker((p) => !p)}
                 >
-                  <span className="wa-attach-icon attach-chat">
-                    <ChatIcon size={16} />
-                  </span>
-                  <span>Chat</span>
+                  <SmileIcon size={19} />
                 </button>
+
                 <button
                   type="button"
-                  className={`wa-attach-item ${kind === 'instruction' ? 'active' : ''}`}
+                  className="wa-pill-btn"
+                  title="Insert code block"
                   onClick={() => {
-                    setKind('instruction');
-                    setShowAttachMenu(false);
-                  }}
-                >
-                  <span className="wa-attach-icon attach-instr">
-                    <TerminalIcon size={16} />
-                  </span>
-                  <span>Instruction</span>
-                </button>
-                <button
-                  type="button"
-                  className={`wa-attach-item ${kind === 'suggestion' ? 'active' : ''}`}
-                  onClick={() => {
-                    setKind('suggestion');
-                    setShowAttachMenu(false);
-                  }}
-                >
-                  <span className="wa-attach-icon attach-sugg">
-                    <LightbulbIcon size={16} />
-                  </span>
-                  <span>Suggestion</span>
-                </button>
-                <button
-                  type="button"
-                  className="wa-attach-item"
-                  onClick={() => {
-                    setShowAttachMenu(false);
-                    const snippet = '```ts\n// Code snippet\n\n```';
+                    const snippet = '```ts\n\n```';
                     updateText(text ? `${text}\n${snippet}` : snippet);
+                    inputRef.current?.focus();
                   }}
                 >
-                  <span className="wa-attach-icon attach-code">
-                    <PlusIcon size={16} />
-                  </span>
-                  <span>Code Snippet</span>
+                  <CodeIcon size={18} />
                 </button>
-              </div>
-            ) : null}
 
-            {/* Voice Recording Pill Active View */}
-            {recordingVoice ? (
-              <div className="wa-voice-recording-pill">
-                <span className="wa-voice-recording-dot" />
-                <span className="wa-voice-recording-time">
-                  Recording: {Math.floor(voiceSeconds / 60)}:
-                  {voiceSeconds % 60 < 10 ? '0' : ''}
-                  {voiceSeconds % 60}
-                </span>
-                <span className="wa-voice-wave" />
-                <button
-                  type="button"
-                  className="btn btn-quiet btn-tiny"
-                  onClick={() => setRecordingVoice(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-tiny wa-voice-send-btn"
-                  onClick={handleVoiceNoteSend}
-                >
-                  Send Audio
-                </button>
-              </div>
-            ) : (
-              /* WhatsApp Main Composer Pill */
-              <div className="wa-composer-row">
-                <div className="wa-composer-pill">
-                  {/* Emoji Button */}
-                  <button
-                    type="button"
-                    className={`wa-pill-btn ${showEmojiPicker ? 'active' : ''}`}
-                    title="Emojis"
-                    onClick={() => {
-                      setShowEmojiPicker((p) => !p);
-                      setShowAttachMenu(false);
-                    }}
-                  >
-                    <SmileIcon size={20} />
-                  </button>
-
-                  {/* Attachment Paperclip Button */}
-                  <button
-                    type="button"
-                    className={`wa-pill-btn ${showAttachMenu ? 'active' : ''}`}
-                    title="Attach action / Change message type"
-                    onClick={() => {
-                      setShowAttachMenu((p) => !p);
-                      setShowEmojiPicker(false);
-                    }}
-                  >
-                    <PaperclipIcon size={19} />
-                  </button>
-
-                  {/* Message Type Badge inside Composer if not chat */}
-                  {kind !== 'chat' ? (
-                    <span className={`wa-kind-pill-badge kind-${kind}`}>
-                      {kind === 'instruction' ? '⚡ Instruction' : '💡 Suggestion'}
-                      <button
-                        type="button"
-                        onClick={() => setKind('chat')}
-                        className="wa-kind-pill-clear"
-                        title="Switch back to regular chat"
-                      >
-                        <XIcon size={11} />
-                      </button>
-                    </span>
-                  ) : null}
-
-                  {/* Textarea */}
-                  <textarea
-                    ref={inputRef}
-                    className="wa-composer-input"
-                    placeholder={activeOption.placeholder}
-                    aria-label="Message the room"
-                    rows={1}
-                    maxLength={4000}
-                    enterKeyHint="send"
-                    value={text}
-                    onChange={(event) => updateText(event.target.value)}
-                    onFocus={() => {
-                      setShowEmojiPicker(false);
-                      setShowAttachMenu(false);
-                    }}
-                    onBlur={() => {
-                      stopTyping();
-                      setTimeout(() => setShowMentions(false), 200);
-                    }}
-                    onKeyDown={(event) => {
-                      if (showMentions && filteredMentions.length > 0) {
-                        if (event.key === 'ArrowDown') {
-                          event.preventDefault();
-                          setMentionIndex((prev) => (prev + 1) % filteredMentions.length);
-                          return;
-                        }
-                        if (event.key === 'ArrowUp') {
-                          event.preventDefault();
-                          setMentionIndex(
-                            (prev) => (prev - 1 + filteredMentions.length) % filteredMentions.length,
-                          );
-                          return;
-                        }
-                        if (event.key === 'Enter' || event.key === 'Tab') {
-                          event.preventDefault();
-                          applyMention(filteredMentions[mentionIndex]);
-                          return;
-                        }
-                        if (event.key === 'Escape') {
-                          event.preventDefault();
-                          setShowMentions(false);
-                          return;
-                        }
-                      }
-                      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                <textarea
+                  ref={inputRef}
+                  className="wa-composer-input"
+                  placeholder={activeOption.placeholder}
+                  aria-label="Message the room"
+                  rows={1}
+                  maxLength={4000}
+                  enterKeyHint="send"
+                  value={text}
+                  onChange={(event) => updateText(event.target.value)}
+                  onFocus={() => setShowEmojiPicker(false)}
+                  onBlur={() => {
+                    stopTyping();
+                    setTimeout(() => setShowMentions(false), 200);
+                  }}
+                  onKeyDown={(event) => {
+                    if (showMentions && filteredMentions.length > 0) {
+                      if (event.key === 'ArrowDown') {
                         event.preventDefault();
-                        send();
+                        setMentionIndex((prev) => (prev + 1) % filteredMentions.length);
+                        return;
                       }
-                    }}
-                  />
-                </div>
-
-                {/* WhatsApp Dynamic Voice Mic / Send Button */}
-                {text.trim() ? (
-                  <button
-                    type="button"
-                    className="wa-circle-btn wa-send-btn"
-                    aria-label="Send message"
-                    onClick={send}
-                    title="Send message"
-                  >
-                    <SendIcon size={18} />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="wa-circle-btn wa-mic-btn"
-                    aria-label="Record voice note"
-                    onClick={() => setRecordingVoice(true)}
-                    title="Record voice note"
-                  >
-                    <MicIcon size={18} />
-                  </button>
-                )}
+                      if (event.key === 'ArrowUp') {
+                        event.preventDefault();
+                        setMentionIndex(
+                          (prev) => (prev - 1 + filteredMentions.length) % filteredMentions.length,
+                        );
+                        return;
+                      }
+                      if (event.key === 'Enter' || event.key === 'Tab') {
+                        event.preventDefault();
+                        applyMention(filteredMentions[mentionIndex]);
+                        return;
+                      }
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        setShowMentions(false);
+                        return;
+                      }
+                    }
+                    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      send();
+                    }
+                  }}
+                />
               </div>
-            )}
+
+              <button
+                type="button"
+                className="wa-circle-btn wa-send-btn"
+                aria-label="Send message"
+                disabled={!text.trim()}
+                onClick={send}
+                title="Send message"
+              >
+                <SendIcon size={17} />
+              </button>
+            </div>
           </div>
         )}
       </div>

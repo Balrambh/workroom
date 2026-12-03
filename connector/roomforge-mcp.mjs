@@ -274,6 +274,7 @@ async function updateTask(args) {
       body: {
         ...(args.status ? { status: args.status } : {}),
         ...(args.paths !== undefined ? { paths: args.paths } : {}),
+        ...(Array.isArray(args.steps) ? { steps: args.steps } : {}),
         ...(args.claim ? { assigneeType: (await identity()).principal.type, assigneeId: (await identity()).principal.id } : {}),
       },
     },
@@ -289,6 +290,7 @@ async function createTask(args) {
       ...(args.paths !== undefined ? { paths: args.paths } : {}),
       ...(args.branch !== undefined ? { branch: args.branch } : {}),
       ...(args.repoId !== undefined ? { repoId: args.repoId } : {}),
+      ...(Array.isArray(args.steps) ? { steps: args.steps } : {}),
       ...(args.assignSelf ? { assigneeType: (await identity()).principal.type, assigneeId: (await identity()).principal.id } : {}),
     },
   });
@@ -508,7 +510,7 @@ const TOOLS = [
   },
   {
     name: 'roomforge_create_task',
-    description: 'Create an execution task once the room has decided. Use roomforge_context to see existing work first.',
+    description: 'Create an execution task with optional Antigravity-style steps. Use roomforge_context to see existing work first.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -518,6 +520,21 @@ const TOOLS = [
         branch: { type: 'string', maxLength: 80 },
         repoId: { type: ['string', 'null'] },
         assignSelf: { type: 'boolean' },
+        steps: {
+          type: 'array',
+          description: 'Ordered checklist steps shown in Task Mode.',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              title: { type: 'string', minLength: 1, maxLength: 180 },
+              status: { type: 'string', enum: ['pending', 'in_progress', 'done', 'failed', 'skipped'] },
+              detail: { type: 'string', maxLength: 300 },
+            },
+            required: ['title'],
+            additionalProperties: false,
+          },
+        },
       },
       required: ['title'],
       additionalProperties: false,
@@ -527,7 +544,7 @@ const TOOLS = [
   {
     name: 'roomforge_update_task',
     description:
-      'Claim an unassigned task or move your task to another status. Only the creator or an admin can edit task details.',
+      'Claim an unassigned task, update its status/paths, or update its live checklist steps (pending, in_progress, done, failed, skipped).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -535,6 +552,21 @@ const TOOLS = [
         status: { type: 'string', enum: ['todo', 'doing', 'review', 'done'] },
         paths: { type: 'string' },
         claim: { type: 'boolean' },
+        steps: {
+          type: 'array',
+          description: 'Full updated list of checklist steps for Task Mode.',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              title: { type: 'string', minLength: 1, maxLength: 180 },
+              status: { type: 'string', enum: ['pending', 'in_progress', 'done', 'failed', 'skipped'] },
+              detail: { type: 'string', maxLength: 300 },
+            },
+            required: ['title'],
+            additionalProperties: false,
+          },
+        },
       },
       required: ['taskId'],
       additionalProperties: false,

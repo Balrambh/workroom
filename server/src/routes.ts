@@ -264,7 +264,15 @@ function agentBriefing(
       },
       claimTask: {
         request: `PATCH ${roomUrl}/tasks/<taskId>`,
-        body: { status: 'doing' },
+        body: {
+          status: 'doing',
+          steps: [
+            { title: 'Inspect target files', status: 'in_progress' },
+            { title: 'Implement fix', status: 'pending' },
+            { title: 'Verify tests', status: 'pending' },
+          ],
+        },
+        note: 'Update task.steps as you progress (pending, in_progress, done, failed, skipped); the room Task Mode displays live per-agent step checklists.',
       },
       listTasks: {
         request: `GET ${roomUrl}/tasks?status=todo,doing&assignee=me`,
@@ -1553,6 +1561,13 @@ router.delete('/rooms/:roomId/repos/:repoId', (req, res) => {
 
 /* -------------------------------- tasks --------------------------------- */
 
+const taskStepSchema = z.object({
+  id: z.string().trim().max(64).optional(),
+  title: z.string().trim().min(1).max(180),
+  status: z.enum(['pending', 'in_progress', 'done', 'failed', 'skipped']).optional().default('pending'),
+  detail: z.string().trim().max(300).optional(),
+});
+
 const taskCreateSchema = z.object({
   title: z.string().trim().min(1).max(120),
   description: z.string().trim().max(2000).optional().default(''),
@@ -1562,6 +1577,7 @@ const taskCreateSchema = z.object({
   assigneeType: z.enum(['user', 'agent']).nullable().optional(),
   assigneeId: z.string().nullable().optional(),
   clientTaskId: z.string().trim().max(100).optional(),
+  steps: z.array(taskStepSchema).max(40).optional(),
 });
 
 const TASK_STATUS_SET = new Set<TaskStatus>(['todo', 'doing', 'review', 'done']);
@@ -1631,6 +1647,7 @@ const taskPatchSchema = z
     status: z.enum(['todo', 'doing', 'review', 'done']).optional(),
     assigneeType: z.enum(['user', 'agent']).nullable().optional(),
     assigneeId: z.string().nullable().optional(),
+    steps: z.array(taskStepSchema).max(40).optional(),
   })
   .strict();
 
@@ -1664,6 +1681,7 @@ router.post('/rooms/:roomId/tasks', (req, res) => {
     assigneeType: body.assigneeType ?? null,
     assigneeId: body.assigneeId ?? null,
     clientTaskId,
+    ...(body.steps !== undefined ? { steps: body.steps } : {}),
   };
 
   let task: ReturnType<typeof store.createTask>;
@@ -1714,6 +1732,7 @@ router.patch('/rooms/:roomId/tasks/:taskId', (req, res) => {
     patch = {
       ...(body.status !== undefined ? { status: body.status } : {}),
       ...(body.paths !== undefined ? { paths: body.paths } : {}),
+      ...(body.steps !== undefined ? { steps: body.steps } : {}),
     };
   } else if (!task.assigneeType && wantsClaim) {
     patch = {
@@ -1721,6 +1740,7 @@ router.patch('/rooms/:roomId/tasks/:taskId', (req, res) => {
       assigneeId: principal.id,
       ...(body.status !== undefined ? { status: body.status } : {}),
       ...(body.paths !== undefined ? { paths: body.paths } : {}),
+      ...(body.steps !== undefined ? { steps: body.steps } : {}),
     };
   } else {
     throw new HttpError(403, 'This task is assigned to someone else');

@@ -66,3 +66,17 @@ export function parsePaths(paths: string): string[] {
     .map((path) => path.trim())
     .filter(Boolean);
 }
+
+export function displayNameMap(items: ReadonlyArray<{ id: string; name: string }>): Map<string, string> {
+  const groups = new Map<string, string[]>();
+  for (const item of items) {
+    const list = groups.get(item.name);
+    if (list) list.push(item.id);
+    else groups.set(item.name, [item.id]);
+  }
+  const label = new Map<string, string>();
+  for (const [name, ids] of groups) {
+    if (ids.length > 1) ids.forEach((id, index) => label.set(id, `${name} #${index + 1}`));
+  }
+  return label;
+}

@@ -15,8 +15,11 @@ import type {
   PresenceStatus,
   Principal,
   PrincipalType,
+  RealDirection,
+  RealPosition,
   Role,
   RoomState,
+  TaskStepInput,
   TypingEntry,
   VoiceParticipant,
 } from './types.js';
@@ -51,6 +54,7 @@ const clients = new Map<WebSocket, Client>();
 const pendingClients = new Map<WebSocket, PendingClient>();
 const presence = new Map<string, Map<string, LivePresence>>();
 const voiceRooms = new Map<string, Map<string, VoiceSession>>();
+const realRooms = new Map<string, Map<string, RealPosition>>();
 const agentSockets = new Map<string, WebSocket>();
 const pausedRooms = new Set<string>();
 const typingRooms = new Map<
@@ -60,6 +64,7 @@ const typingRooms = new Map<
 const TYPING_TTL_MS = 4_500;
 
 const PRESENCE_STATUSES = new Set<PresenceStatus>(['online', 'working', 'reviewing', 'away', 'offline']);
+const REAL_DIRECTIONS = new Set<RealDirection>(['up', 'down', 'left', 'right']);
 const MESSAGE_KINDS = new Set<MessageKind>(['chat', 'instruction', 'suggestion']);
 const STATUS_LABEL: Record<string, string> = {
   todo: 'To do',
@@ -333,6 +338,7 @@ export function broadcastRoomDeleted(roomId: string): void {
     voiceRooms.delete(roomId);
   }
   presence.delete(roomId);
+  realRooms.delete(roomId);
   pausedRooms.delete(roomId);
   clearRoomTyping(roomId);
   for (const client of clients.values()) {
@@ -456,6 +462,7 @@ export function buildRoomState(roomId: string, principal: Principal): RoomState 
     messages: store.listMessages(roomId, undefined, 80),
     presence: presenceList(roomId),
     voice: voiceParticipants(roomId),
+    realPositions: realPositionsList(roomId),
     typing: typingList(roomId),
     mission: mission.getMission(roomId) ?? mission.ensureMission(roomId, principal),
     questions: mission.listQuestions(roomId),
@@ -504,6 +511,7 @@ export function evictFromRoom(
   message = 'You were removed from the room.',
 ): void {
   presence.get(roomId)?.delete(principalKey(type, id));
+  removeRealPosition(roomId, type as PrincipalType, id);
   clearTyping(roomId, { type: type as PrincipalType, id, name: '' });
   removeVoiceForPrincipal(roomId, type, id);
   for (const client of clients.values()) {
@@ -529,6 +537,7 @@ function markOfflineIfGone(roomId: string, principal: Principal): void {
     entry.status = 'offline';
     entry.lastSeen = nowIso();
   }
+  removeRealPosition(roomId, principal.type, principal.id);
   broadcastPresence(roomId);
 }
 
@@ -695,6 +704,166 @@ export function editRoomMessage(input: EditRoomMessageInput): Message {
   return message;
 }
 
+function realPositionsList(roomId: string): RealPosition[] {
+  const room = realRooms.get(roomId);
+  return room ? [...room.values()] : [];
+}
+
+function defaultRealSpawn(principal: Principal): { x: number; y: number; zone: string } {
+  let hash = 0;
+  for (let i = 0; i < principal.id.length; i += 1) {
+    hash = (hash * 31 + principal.id.charCodeAt(i)) | 0;
+  }
+  const offset = Math.abs(hash);
+  if (principal.type === 'agent') {
+    const spots = [
+      { x: 16, y: 5, zone: 'dev-pods' },
+      { x: 20, y: 5, zone: 'dev-pods' },
+      { x: 16, y: 9, zone: 'dev-pods' },
+      { x: 20, y: 9, zone: 'dev-pods' },
+    ];
+    return spots[offset % spots.length];
+  }
+  const loungeSpots = [
+    { x: 5 + (offset % 4), y: 11 + ((offset >> 2) % 3), zone: 'lobby' },
+  ];
+  return loungeSpots[0];
+}
+
+function ensureRealPosition(roomId: string, principal: Principal): RealPosition {
+  let room = realRooms.get(roomId);
+  if (!room) {
+    room = new Map();
+    realRooms.set(roomId, room);
+  }
+  const key = principalKey(principal.type, principal.id);
+  const existing = room.get(key);
+  if (existing) return existing;
+  const spawn = defaultRealSpawn(principal);
+  const pos: RealPosition = {
+    type: principal.type,
+    id: principal.id,
+    x: spawn.x,
+    y: spawn.y,
+    dir: 'down',
+    zone: spawn.zone,
+    sitting: false,
+    emote: null,
+    updatedAt: nowIso(),
+  };
+  room.set(key, pos);
+  return pos;
+}
+
+function removeRealPosition(roomId: string, type: PrincipalType, id: string): void {
+  const room = realRooms.get(roomId);
+  if (!room) return;
+  const key = principalKey(type, id);
+  if (!room.delete(key)) return;
+  if (room.size === 0) realRooms.delete(roomId);
+  broadcast(roomId, { type: 'real.positions', positions: realPositionsList(roomId) });
+}
+
+function handleRealMove(client: Client, payload: Record<string, unknown>): void {
+  const roomId = roomIdFor(client, payload);
+  const membership = store.getMembership(roomId, client.principal);
+  if (!membership) return;
+
+  const rawX = Number(payload.x);
+  const rawY = Number(payload.y);
+  if (!Number.isFinite(rawX) || !Number.isFinite(rawY)) return;
+
+  const x = Math.max(1, Math.min(34, Math.round(rawX * 10) / 10));
+  const y = Math.max(1, Math.min(22, Math.round(rawY * 10) / 10));
+  const dir = REAL_DIRECTIONS.has(payload.dir as RealDirection)
+    ? (payload.dir as RealDirection)
+    : 'down';
+  const zone =
+    typeof payload.zone === 'string' && payload.zone.trim()
+      ? payload.zone.trim().slice(0, 40)
+      : null;
+  const sitting = payload.sitting === true;
+  const emote =
+    typeof payload.emote === 'string' && payload.emote.trim()
+      ? payload.emote.trim().slice(0, 8)
+      : null;
+
+  let room = realRooms.get(roomId);
+  if (!room) {
+    room = new Map();
+    realRooms.set(roomId, room);
+  }
+  const position: RealPosition = {
+    type: client.principal.type,
+    id: client.principal.id,
+    x,
+    y,
+    dir,
+    zone,
+    sitting,
+    emote,
+    updatedAt: nowIso(),
+  };
+  room.set(principalKey(client.principal.type, client.principal.id), position);
+  broadcast(roomId, { type: 'real.updated', position });
+}
+
+function handleRealWave(client: Client, payload: Record<string, unknown>): void {
+  const roomId = roomIdFor(client, payload);
+  const membership = store.getMembership(roomId, client.principal);
+  if (!membership) return;
+  const targetType = payload.targetType === 'agent' ? 'agent' : payload.targetType === 'user' ? 'user' : null;
+  const targetId = typeof payload.targetId === 'string' ? payload.targetId.trim() : '';
+  if (!targetType || !targetId) return;
+  broadcast(roomId, {
+    type: 'real.wave',
+    from: { type: client.principal.type, id: client.principal.id, name: client.principal.name },
+    to: { type: targetType, id: targetId },
+    at: nowIso(),
+  });
+}
+
+function handleTaskStepsSet(client: Client, payload: Record<string, unknown>): void {
+  const roomId = roomIdFor(client, payload);
+  const membership = store.getMembership(roomId, client.principal);
+  if (!membership || membership.role === 'viewer') return;
+  const taskId = typeof payload.taskId === 'string' ? payload.taskId.trim() : '';
+  if (!taskId) return;
+  const task = store.getTask(roomId, taskId);
+  if (!task) return;
+
+  const isAdmin = membership.role === 'admin';
+  const isCreator = task.createdByType === client.principal.type && task.createdById === client.principal.id;
+  const isAssignee = task.assigneeType === client.principal.type && task.assigneeId === client.principal.id;
+  if (!isAdmin && !isCreator && !isAssignee) return;
+
+  const rawSteps = Array.isArray(payload.steps) ? payload.steps : [];
+  const steps: TaskStepInput[] = rawSteps
+    .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+    .slice(0, 40)
+    .map((s) => ({
+      ...(typeof s.id === 'string' ? { id: s.id } : {}),
+      title: String(s.title ?? '').trim(),
+      status: typeof s.status === 'string' ? (s.status as TaskStepInput['status']) : 'pending',
+      ...(typeof s.detail === 'string' && s.detail.trim() ? { detail: s.detail.trim() } : {}),
+    }))
+    .filter((s) => s.title.length > 0);
+
+  const nextStatus =
+    payload.status === 'todo' ||
+    payload.status === 'doing' ||
+    payload.status === 'review' ||
+    payload.status === 'done'
+      ? payload.status
+      : undefined;
+
+  const updated = store.updateTaskFields(roomId, task.id, {
+    steps,
+    ...(nextStatus ? { status: nextStatus } : {}),
+  });
+  broadcast(roomId, { type: 'task.updated', task: updated });
+}
+
 function handleJoin(client: Client, roomId: string): void {
   const membership = store.getMembership(roomId, client.principal);
   if (!membership) {
@@ -703,9 +872,11 @@ function handleJoin(client: Client, roomId: string): void {
   }
   client.rooms.add(roomId);
   ensurePresence(roomId, client.principal);
+  const pos = ensureRealPosition(roomId, client.principal);
   const state = buildRoomState(roomId, client.principal);
   if (state) send(client.ws, { type: 'room.state', roomId, state });
   broadcastPresence(roomId);
+  broadcast(roomId, { type: 'real.updated', position: pos });
 }
 
 function handleLeave(client: Client, roomId: string): void {
@@ -963,6 +1134,15 @@ function handleClientMessage(client: Client, raw: RawData): void {
       break;
     case 'voice.leave':
       handleVoiceLeave(client, payload);
+      break;
+    case 'real.move':
+      handleRealMove(client, payload);
+      break;
+    case 'real.wave':
+      handleRealWave(client, payload);
+      break;
+    case 'task.steps.set':
+      handleTaskStepsSet(client, payload);
       break;
     case 'ping':
       client.alive = true;

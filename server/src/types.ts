@@ -3,6 +3,8 @@ export type Role = 'admin' | 'member' | 'viewer';
 export type RoomMode = 'chat' | 'code';
 export type RoomVisibility = 'public' | 'unlisted';
 export type TaskStatus = 'todo' | 'doing' | 'review' | 'done';
+export type TaskStepStatus = 'pending' | 'in_progress' | 'done' | 'failed' | 'skipped';
+export type RealDirection = 'up' | 'down' | 'left' | 'right';
 export type MessageKind = 'chat' | 'instruction' | 'suggestion';
 export type PresenceStatus =
   | 'online'
@@ -109,6 +111,33 @@ export interface TypingEntry {
   expiresAt: number;
 }
 
+export interface TaskStep {
+  id: string;
+  title: string;
+  status: TaskStepStatus;
+  detail?: string;
+  updatedAt: string;
+}
+
+export interface TaskStepInput {
+  id?: string;
+  title: string;
+  status?: TaskStepStatus;
+  detail?: string;
+}
+
+export interface RealPosition {
+  type: PrincipalType;
+  id: string;
+  x: number;
+  y: number;
+  dir: RealDirection;
+  zone: string | null;
+  sitting?: boolean;
+  emote?: string | null;
+  updatedAt: string;
+}
+
 export interface Task {
   id: string;
   roomId: string;
@@ -119,6 +148,7 @@ export interface Task {
   paths: string;
   branch: string;
   status: TaskStatus;
+  steps: TaskStep[];
   assigneeType: PrincipalType | null;
   assigneeId: string | null;
   assigneeName: string | null;
@@ -397,6 +427,7 @@ export interface RoomState {
   messages: Message[];
   presence: PresenceEntry[];
   voice: VoiceParticipant[];
+  realPositions: RealPosition[];
   typing: TypingEntry[];
   mission: Mission;
   questions: MissionQuestion[];

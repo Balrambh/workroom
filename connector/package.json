@@ -11,7 +11,8 @@
   },
   "bin": {
     "roomforge-wake": "./roomforge-wake.mjs",
-    "roomforge-mcp": "./roomforge-mcp.mjs"
+    "roomforge-mcp": "./roomforge-mcp.mjs",
+    "roomforge-join": "./roomforge-join.mjs"
   },
   "scripts": {
     "start": "node roomforge-wake.mjs",
