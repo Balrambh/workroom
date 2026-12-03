@@ -143,6 +143,7 @@ const MAIN_HQ = buildLobby({
     { id: 'focus-2', label: 'Focus Booth B', private: true, x1: 8, y1: 14, x2: 13, y2: 22, floorColor: '#151b25', floorStyle: 'carpet' },
     { id: 'cafeteria', label: 'Cafeteria & Kitchen', private: false, x1: 15, y1: 14, x2: 24, y2: 22, floorColor: '#191a1c', floorStyle: 'tile' },
     { id: 'lounge', label: 'Commons Lounge', private: false, x1: 25, y1: 14, x2: 34, y2: 22, floorColor: '#1a1611', floorStyle: 'wood' },
+    { id: 'corridor', label: 'Atrium Corridor', private: false, x1: 1, y1: 12, x2: 34, y2: 13, floorColor: '#131922', floorStyle: 'tile' },
   ],
   workstations: [
     { x: 16, y: 4, dir: 'up', zone: 'dev-pods' },
@@ -403,6 +404,7 @@ const SKYLINE_LOUNGE = buildLobby({
     { id: 'fireside', label: 'Fireside Stage', private: false, x1: 15, y1: 1, x2: 34, y2: 11, floorColor: '#19162d', floorStyle: 'wood' },
     { id: 'nook-a', label: 'Quiet Nook A', private: true, x1: 1, y1: 14, x2: 9, y2: 22, floorColor: '#161325', floorStyle: 'carpet' },
     { id: 'panorama', label: 'Panorama Deck', private: false, x1: 11, y1: 14, x2: 34, y2: 22, floorColor: '#151227', floorStyle: 'wood' },
+    { id: 'corridor', label: 'Atrium Walkway', private: false, x1: 1, y1: 12, x2: 34, y2: 13, floorColor: '#171427', floorStyle: 'tile' },
   ],
   workstations: [
     { x: 4, y: 18, dir: 'up', zone: 'nook-a' },
@@ -489,6 +491,7 @@ const FOCUS_SANCTUARY = buildLobby({
     { id: 'pod-alpha', label: '1:1 Pod Alpha', private: true, x1: 1, y1: 14, x2: 8, y2: 22, floorColor: '#1d1a13', floorStyle: 'carpet' },
     { id: 'pod-beta', label: '1:1 Pod Beta', private: true, x1: 10, y1: 14, x2: 17, y2: 22, floorColor: '#1d1a13', floorStyle: 'carpet' },
     { id: 'tea-lounge', label: 'Tea & Reflection', private: false, x1: 19, y1: 14, x2: 34, y2: 22, floorColor: '#191610', floorStyle: 'wood' },
+    { id: 'corridor', label: 'Garden Walkway', private: false, x1: 1, y1: 12, x2: 34, y2: 13, floorColor: '#1c1912', floorStyle: 'concrete' },
   ],
   workstations: [
     { x: 19, y: 5, dir: 'up', zone: 'deep-work' },

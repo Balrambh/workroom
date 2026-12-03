@@ -179,15 +179,15 @@ function getFloorPattern(ctx: CanvasRenderingContext2D, style: FloorStyle): Canv
   } else if (style === 'wood') {
     const plankH = 12;
     for (let row = 0; row < 6; row += 1) {
-      g.fillStyle = row % 2 ? 'rgba(255,255,255,0.014)' : 'rgba(0,0,0,0.05)';
+      g.fillStyle = row % 2 ? 'rgba(255,255,255,0.008)' : 'rgba(0,0,0,0.026)';
       g.fillRect(0, row * plankH, 72, plankH);
-      g.strokeStyle = 'rgba(0,0,0,0.20)';
+      g.strokeStyle = 'rgba(0,0,0,0.09)';
       g.beginPath();
       g.moveTo(0, row * plankH + 0.5);
       g.lineTo(72, row * plankH + 0.5);
       g.stroke();
       const seam = row % 2 ? 26 : 62;
-      g.strokeStyle = 'rgba(0,0,0,0.22)';
+      g.strokeStyle = 'rgba(0,0,0,0.10)';
       g.beginPath();
       g.moveTo(seam + 0.5, row * plankH);
       g.lineTo(seam + 0.5, row * plankH + plankH);
@@ -622,13 +622,13 @@ function drawStoolProp(ctx: CanvasRenderingContext2D, cx: number, cy: number) {
   ctx.strokeStyle = '#4c5661';
   ctx.lineWidth = 1;
   ctx.stroke();
-  ctx.fillStyle = '#566475';
+  ctx.fillStyle = '#45515d';
   ctx.beginPath();
   ctx.arc(cx, cy, 7, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#8c9aab';
+  ctx.fillStyle = '#66747f';
   ctx.beginPath();
-  ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 2.6, 0, Math.PI * 2);
   ctx.fill();
 }
 
