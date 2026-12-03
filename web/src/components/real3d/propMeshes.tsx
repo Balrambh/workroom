@@ -132,7 +132,7 @@ function HighlightOutline({ prop }: { prop: MapProp }) {
       new THREE.MeshBasicMaterial({
         color: '#5eead4',
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.95,
         depthWrite: false,
       }),
     [],
@@ -140,13 +140,24 @@ function HighlightOutline({ prop }: { prop: MapProp }) {
   useEffect(() => () => material.dispose(), [material]);
 
   const bars = useMemo<BoxInstance[]>(() => {
-    const hx = prop.w / 2 - 0.025;
-    const hz = prop.h / 2 - 0.025;
+    const y = 0.11;
+    const inX = prop.w / 2 - 0.03;
+    const inZ = prop.h / 2 - 0.03;
+    const outX = prop.w / 2 + 0.07;
+    const outZ = prop.h / 2 + 0.07;
     return [
-      { position: [0, 0.1, -hz], scale: [prop.w, 0.014, 0.05] },
-      { position: [0, 0.1, hz], scale: [prop.w, 0.014, 0.05] },
-      { position: [-hx, 0.1, 0], scale: [0.05, 0.014, prop.h] },
-      { position: [hx, 0.1, 0], scale: [0.05, 0.014, prop.h] },
+      { position: [0, y, -inZ], scale: [prop.w - 0.06, 0.016, 0.07] },
+      { position: [0, y, inZ], scale: [prop.w - 0.06, 0.016, 0.07] },
+      { position: [-inX, y, 0], scale: [0.07, 0.016, prop.h - 0.06] },
+      { position: [inX, y, 0], scale: [0.07, 0.016, prop.h - 0.06] },
+      { position: [0, y, -outZ], scale: [prop.w + 0.14, 0.016, 0.035] },
+      { position: [0, y, outZ], scale: [prop.w + 0.14, 0.016, 0.035] },
+      { position: [-outX, y, 0], scale: [0.035, 0.016, prop.h + 0.14] },
+      { position: [outX, y, 0], scale: [0.035, 0.016, prop.h + 0.14] },
+      { position: [-prop.w / 2, y, -prop.h / 2], scale: [0.09, 0.016, 0.09] },
+      { position: [prop.w / 2, y, -prop.h / 2], scale: [0.09, 0.016, 0.09] },
+      { position: [-prop.w / 2, y, prop.h / 2], scale: [0.09, 0.016, 0.09] },
+      { position: [prop.w / 2, y, prop.h / 2], scale: [0.09, 0.016, 0.09] },
     ];
   }, [prop.w, prop.h]);
 

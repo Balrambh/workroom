@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -255,6 +255,7 @@ function PropsLayer({
   onPropClick?: (prop: MapProp) => void;
 }) {
   const { gl } = useThree();
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   return (
     <group>
@@ -273,7 +274,11 @@ function PropsLayer({
             }
             onPointerOver={
               interactive
-                ? () => {
+                ? (event: ThreeEvent<PointerEvent>) => {
+                    // Claim the hover so the floor plane below keeps its own
+                    // cursor and walk-ring state out of the way.
+                    event.stopPropagation();
+                    setHoveredId(prop.id);
                     gl.domElement.style.cursor = 'pointer';
                   }
                 : undefined
@@ -281,12 +286,16 @@ function PropsLayer({
             onPointerOut={
               interactive
                 ? () => {
+                    setHoveredId((current) => (current === prop.id ? null : current));
                     gl.domElement.style.cursor = 'default';
                   }
                 : undefined
             }
           >
-            <PropMesh prop={prop} highlighted={prop.id === highlightedPropId} />
+            <PropMesh
+              prop={prop}
+              highlighted={prop.id === highlightedPropId || prop.id === hoveredId}
+            />
           </group>
         );
       })}
@@ -337,6 +346,9 @@ function ClickPlane({ onWalkTo }: { onWalkTo?: (x: number, y: number) => void })
           onWalkTo(event.point.x, event.point.z);
         }}
         onPointerMove={(event: ThreeEvent<PointerEvent>) => {
+          // Restores the walk cursor after a prop releases hover; a hovered
+          // prop swallows this handler via stopPropagation.
+          gl.domElement.style.cursor = 'pointer';
           if (!ring.current) return;
           ring.current.position.set(event.point.x, 0.12, event.point.z);
           ring.current.visible = true;

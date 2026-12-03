@@ -1175,6 +1175,7 @@ export function RealModeView({
 }: RealModeViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const minimapRef = useRef<HTMLCanvasElement | null>(null);
+  const lastMinimapDrawRef = useRef(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const [zoom, setZoom] = useState(1);
@@ -1386,16 +1387,27 @@ export function RealModeView({
     const mh = mini.height;
     const sx = mw / MAP_COLS;
     const sy = mh / MAP_ROWS;
+    // Backing store is 2x the 144x96 CSS box; scale marker strokes/sizes by the
+    // same factor so their on-screen footprint matches the audited pixel sizes.
+    const s = mw / 144;
     mctx.fillStyle = '#090e14';
     mctx.fillRect(0, 0, mw, mh);
 
     for (const zone of lobby.zones) {
-      mctx.fillStyle = zone.private ? 'rgba(167, 139, 250, 0.14)' : 'rgba(255, 255, 255, 0.04)';
+      mctx.fillStyle = zone.private ? 'rgba(167, 139, 250, 0.20)' : 'rgba(255, 255, 255, 0.08)';
       mctx.fillRect(
         zone.x1 * sx,
         zone.y1 * sy,
         (zone.x2 - zone.x1 + 1) * sx,
         (zone.y2 - zone.y1 + 1) * sy,
+      );
+      mctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+      mctx.lineWidth = s;
+      mctx.strokeRect(
+        zone.x1 * sx + s / 2,
+        zone.y1 * sy + s / 2,
+        (zone.x2 - zone.x1 + 1) * sx - s,
+        (zone.y2 - zone.y1 + 1) * sy - s,
       );
     }
     for (const prop of lobby.props) {
@@ -1409,14 +1421,32 @@ export function RealModeView({
       mctx.fillRect(prop.x * sx, prop.y * sy, prop.w * sx, prop.h * sy);
     }
     for (const av of frameAvatars) {
-      mctx.fillStyle = av.isMe
-        ? '#5eead4'
-        : av.type === 'agent'
-          ? '#a78bfa'
-          : '#3ddc97';
-      mctx.beginPath();
-      mctx.arc((av.x + 0.5) * sx, (av.y + 0.5) * sy, av.isMe ? 3 : 2.3, 0, Math.PI * 2);
-      mctx.fill();
+      const ax = (av.x + 0.5) * sx;
+      const ay = (av.y + 0.5) * sy;
+      if (av.isMe) {
+        // Soft 'you are here' pulse driven by the clock, no extra state.
+        const phase = Math.sin(Date.now() / 700);
+        mctx.strokeStyle = `rgba(94, 234, 212, ${(0.35 + phase * 0.15).toFixed(3)})`;
+        mctx.lineWidth = 1.5 * s;
+        mctx.beginPath();
+        mctx.arc(ax, ay, (7.5 + phase * 1.5) * s, 0, Math.PI * 2);
+        mctx.stroke();
+
+        mctx.fillStyle = '#5eead4';
+        mctx.beginPath();
+        mctx.arc(ax, ay, 5 * s, 0, Math.PI * 2);
+        mctx.fill();
+        mctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        mctx.lineWidth = 1.5 * s;
+        mctx.beginPath();
+        mctx.arc(ax, ay, 5.75 * s, 0, Math.PI * 2);
+        mctx.stroke();
+      } else {
+        mctx.fillStyle = av.type === 'agent' ? '#a78bfa' : '#3ddc97';
+        mctx.beginPath();
+        mctx.arc(ax, ay, 2.6 * s, 0, Math.PI * 2);
+        mctx.fill();
+      }
     }
   }, []);
 
@@ -1859,7 +1889,11 @@ export function RealModeView({
       }
 
       const frameAvatars = buildAvatarsRef.current();
-      drawMinimap(lobby, frameAvatars);
+      // Throttle the minimap to ~12fps; it stays live in both 2D and 3D.
+      if (now - lastMinimapDrawRef.current >= 1000 / 12) {
+        lastMinimapDrawRef.current = now;
+        drawMinimap(lobby, frameAvatars);
+      }
 
       // 3D scene: positions every frame, structure throttled to keep React quiet.
       const live3d = frameAvatars.map(toAvatar3DData);
@@ -2147,12 +2181,15 @@ export function RealModeView({
               className="rm-interact-btn"
               onClick={() => setActiveObject(nearbyObjectProp.interactiveId!)}
             >
-              <span>[X] Open {nearbyObjectProp.label}</span>
+              <span className="rm-interact-label">
+                <kbd className="rm-kbd">E</kbd> Open {nearbyObjectProp.label}
+              </span>
             </button>
           ) : null}
           <button
             type="button"
             className={`rm-hud-btn rm-render-toggle ${render3d ? 'is-3d' : ''}`}
+            aria-pressed={render3d}
             title={render3d ? 'Switch to 2D top-down view' : 'Switch to 3D isometric view'}
             onClick={() => setRender3d((v) => !v)}
           >
@@ -2419,8 +2456,8 @@ export function RealModeView({
           <div className="rm-minimap-wrap" title="Click minimap to walk there">
             <canvas
               ref={minimapRef}
-              width={144}
-              height={96}
+              width={288}
+              height={192}
               className="rm-minimap"
               onClick={handleMinimapClick}
             />
@@ -2561,7 +2598,7 @@ export function RealModeView({
 
         <div className="rm-dock-right">
           <span className="rm-controls-hint">
-            WASD / Click to walk · Shift sprint · X interact
+            WASD / Click to walk · Shift sprint · E interact
           </span>
         </div>
       </footer>

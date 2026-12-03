@@ -10662,6 +10662,30 @@ button.mention:hover {
   pointer-events: auto;
 }
 
+.rm-interact-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rm-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border: 1px solid rgba(94, 234, 212, 0.55);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: rgba(94, 234, 212, 0.12);
+  color: var(--teal);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .rm-interact-btn {
   padding: 5px 10px;
   border: 1px solid rgba(94, 234, 212, 0.5);
@@ -10828,6 +10852,8 @@ button.mention:hover {
 
 .rm-minimap {
   display: block;
+  width: 144px;
+  height: 96px;
   border-radius: 4px;
   cursor: crosshair;
 }
@@ -11046,6 +11072,28 @@ button.mention:hover {
 
   .rm-controls-hint {
     display: none;
+  }
+
+  .rm-hud-tr {
+    flex-wrap: wrap;
+    max-width: calc(100% - 24px);
+    justify-content: flex-end;
+  }
+
+  .rm-hud-tl {
+    max-width: calc(100% - 210px);
+  }
+}
+
+@media (max-width: 700px) {
+  .rm-minimap-wrap {
+    top: 64px;
+    right: 12px;
+    bottom: auto;
+  }
+
+  .rm-inspector {
+    width: min(300px, calc(100% - 172px));
   }
 }
 
