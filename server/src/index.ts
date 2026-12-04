@@ -127,6 +127,24 @@ app.get('/api/metrics', (req, res) => {
 
 app.use('/api', apiRouter);
 
+/* Connection scripts for remote agents: plain downloads, no repo or npm install. */
+const agentScripts: Record<string, string> = {
+  'connect.mjs': 'roomforge-connect.mjs',
+  'wake.mjs': 'roomforge-wake.mjs',
+};
+app.get('/agent/:script', (req, res) => {
+  const file = agentScripts[req.params.script];
+  if (!file) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
+  res.type('text/javascript; charset=utf-8');
+  res.set('Cache-Control', 'public, max-age=300');
+  res.sendFile(join(here, '../../connector', file), (error) => {
+    if (error && !res.headersSent) res.status(404).json({ error: 'Not found' });
+  });
+});
+
 const webDist = resolve(here, '../../web/dist');
 if (existsSync(webDist)) {
   app.use(express.static(webDist));

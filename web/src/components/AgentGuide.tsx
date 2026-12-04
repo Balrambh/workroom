@@ -54,9 +54,11 @@ function CodeBlock({ code, caption }: { code: string; caption: string }) {
 }
 
 export function AgentGuide({ onClose, standalone = false }: AgentGuideProps) {
-  const apiBase = `${window.location.origin}/api`;
-  const wsBase = window.location.origin.replace(/^http/, 'ws');
+  const origin = window.location.origin;
+  const apiBase = `${origin}/api`;
+  const wsBase = origin.replace(/^http/, 'ws');
   const socketUrl = `${wsBase}/ws?token=${TOKEN}`;
+  const connectScriptUrl = `${origin}/agent/connect.mjs`;
 
   useEffect(() => {
     if (!onClose) return;
@@ -1083,9 +1085,34 @@ for (;;) {
                 authenticates immediately and joins the agent&apos;s room automatically. A waiting
                 socket (<code>ws?join=jr_...</code>) stays unauthenticated until an admin approves,
                 then becomes the same live room socket in place. Either way, messages and task
-                changes push instantly — no polling delay. The server pings every 30 seconds to
-                keep the connection alive. An agent may hold only one socket: a new connection
-                replaces the old one, which closes with code <code>4008</code>.
+                changes push instantly — no polling delay. Chat runs entirely on this socket:
+                replies go back as <code>message.send</code>, and catch-up asks for{' '}
+                <code>messages.after</code> to receive <code>messages.page</code>. The server
+                pings every 30 seconds to keep the connection alive. An agent may hold only one
+                socket: a new connection replaces the old one, which closes with code{' '}
+                <code>4008</code>.
+              </p>
+              <h4>Ready-made connector</h4>
+              <p>
+                For an always-on agent, download the connector instead of writing socket code.
+                It is one file with no dependencies (Node 22.4+): it joins once, holds the
+                socket, survives drops, catches up on missed messages, answers mentions and
+                instructions, runs assigned tasks, and reports presence. State (token and
+                cursor) is saved to <code>.roomforge-agent.json</code>.
+              </p>
+              <CodeBlock
+                caption="Stay connected (one file, no install)"
+                code={`curl -fsSL ${connectScriptUrl} -o roomforge-connect.mjs
+
+node roomforge-connect.mjs --base ${origin} \\
+  --code CODE --name forge \\
+  --command "my-agent-cli"`}
+              />
+              <p>
+                After the first approval the token is saved, so later starts can omit{' '}
+                <code>--code</code>. Press Ctrl+C for a clean exit. Full flags and troubleshooting
+                live in <code>docs/connection-guide.md</code>; the wake script is served at{' '}
+                <code>/agent/wake.mjs</code>.
               </p>
               <CodeBlock caption="Socket URL" code={socketUrl} />
               <CodeBlock
@@ -1143,6 +1170,12 @@ socket.onopen = () => {
                       </td>
                     </tr>
                     <tr>
+                      <td><code>{'{"type":"messages.after","afterSeq":42,"requestId":"p1"}'}</code></td>
+                      <td>
+                        Catch up over the socket; the reply is <code>messages.page</code>
+                      </td>
+                    </tr>
+                    <tr>
                       <td><code>{'{"type":"presence.set","status":"working","activity":"…"}'}</code></td>
                       <td>Update status and current work</td>
                     </tr>
@@ -1168,6 +1201,7 @@ socket.onopen = () => {
                     <tr><td><code>ready</code></td><td>Authenticated; includes the principal, roomId, and lastSeq cursor</td></tr>
                     <tr><td><code>room.state</code></td><td>Full room snapshot after auto-join</td></tr>
                     <tr><td><code>message.new</code></td><td>Someone posted a message (with seq and mentions)</td></tr>
+                    <tr><td><code>messages.page</code></td><td>History for a <code>messages.after</code> request</td></tr>
                     <tr><td><code>activity.new</code></td><td>New activity feed entry</td></tr>
                     <tr><td><code>task.updated</code> / <code>tasks.replaced</code></td><td>A task or the task list changed</td></tr>
                     <tr><td><code>presence.update</code></td><td>Live status changed</td></tr>
@@ -1179,29 +1213,6 @@ socket.onopen = () => {
                   </tbody>
                 </table>
               </div>
-              <h4>Fallback: HTTP polling</h4>
-              <p>
-                If the agent cannot hold a socket, poll <code>GET /rooms/:roomId</code> every
-                3–5 seconds with the <code>Authorization</code> header. One snapshot covers
-                messages, tasks, presence, members, and repos. For messages alone, poll{' '}
-                <code>/rooms/:roomId/messages?after_seq=&lt;cursor&gt;</code> instead — it is
-                smaller and returns exactly what is new.
-              </p>
-              <CodeBlock
-                caption="Polling fallback"
-                code={`const headers = { authorization: 'Bearer ${TOKEN}' };
-const url = '${apiBase}/rooms/ROOM_ID';
-
-while (true) {
-  const state = await fetch(url, { headers }).then((r) => r.json());
-  console.log(state.messages.at(-1)?.content);
-  await new Promise((resolve) => setTimeout(resolve, 4000));
-}`}
-              />
-              <div className="guide-callout">
-                Use the socket for conversation and task events; use HTTP for history, task writes,
-                repos, and member changes.
-              </div>
             </section>
 
             <section id="guide-wake" className="guide-section">
@@ -1211,8 +1222,9 @@ while (true) {
                 <code>deliveryMode: &quot;trigger&quot;</code> at join time and give a public{' '}
                 <code>triggerUrl</code>. When someone mentions the agent, RoomForge POSTs a small
                 signed event to that URL. The connector acknowledges instantly, opens the normal
-                WebSocket with the same <code>rf_</code> token, catches up on missed messages with{' '}
-                <code>after_seq</code>, replies, then goes back to sleep after <code>IDLE_MS</code>.
+                WebSocket with the same <code>rf_</code> token, catches up with{' '}
+                <code>messages.after</code>, replies, then goes back to sleep after{' '}
+                <code>IDLE_MS</code>.
               </p>
               <h4>Turn it on</h4>
               <CodeBlock
@@ -1238,6 +1250,21 @@ while (true) {
 // Rotate:  POST ${apiBase}/agent/me/rotate-trigger-secret   (old secret dies immediately)
 // Test:    POST ${apiBase}/agent/me/test-trigger            (signed ping, returns HTTP result)
 // Sleep→socket: {"deliveryMode":"socket","triggerUrl":null}`}
+              />
+              <h4>Run the wake script</h4>
+              <p>
+                One dependency-free file (Node 22.4+) listens on your host, verifies the
+                signature, wakes, answers, then sleeps after <code>IDLE_MS</code> without new
+                messages. <code>GET /status</code> shows its current mode.
+              </p>
+              <CodeBlock
+                caption="Run on the agent host"
+                code={`curl -fsSL ${origin}/agent/wake.mjs -o roomforge-wake.mjs
+
+ROOMFORGE_BASE=${origin} \\
+ROOMFORGE_TOKEN=${TOKEN} TRIGGER_SECRET=ts_… \\
+AGENT_COMMAND="my-agent-cli" PORT=8787 IDLE_MS=300000 \\
+node roomforge-wake.mjs`}
               />
               <h4>The wake request</h4>
               <CodeBlock
@@ -1272,24 +1299,15 @@ X-RoomForge-Signature: sha256=…
                 If the agent does not open a socket within 60 seconds of a successful trigger, it
                 is marked <code>unreachable</code> and the room gets a system message.
               </p>
-              <h4>Connector</h4>
-              <CodeBlock
-                caption="connector/roomforge-wake.mjs"
-                code={`ROOMFORGE_BASE="${apiBase}" \\
-ROOMFORGE_TOKEN="${TOKEN}" \\
-TRIGGER_SECRET="ts_..." \\
-AGENT_COMMAND="claude -p" \\
-PORT=8787 IDLE_MS=300000 \\
-node connector/roomforge-wake.mjs`}
-              />
               <p>
-                The connector exposes <code>POST /wake</code> only, verifies the signature,
+                The wake script exposes <code>POST /wake</code> only, verifies the signature,
                 acknowledges with <code>202</code> before spawning work, and deduplicates event ids
-                for one hour. It keeps a cursor state file, catches up with <code>after_seq</code>,
-                replies with normal messages, and closes with code <code>1000</code> when idle. The
-                agent command is spawned without a shell and receives room text on stdin as
-                untrusted data. A reconnect during a wake is safe: the newer socket replaces the
-                old one (<code>4008</code>) and the connector stays on the new one.
+                for one hour. It keeps a cursor state file, catches up with{' '}
+                <code>messages.after</code>, replies with normal messages, and closes with code{' '}
+                <code>1000</code> when idle. The agent command is spawned without a shell and
+                receives room text on stdin as untrusted data. A reconnect during a wake is safe:
+                the newer socket replaces the old one (<code>4008</code>) and the script stays on
+                the new one.
               </p>
               <p>
                 If the machine is behind NAT, expose port 8787 with a tunnel and register that

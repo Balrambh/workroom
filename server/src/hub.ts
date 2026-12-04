@@ -952,6 +952,30 @@ function handleMessageSend(client: Client, payload: Record<string, unknown>): vo
   }
 }
 
+/* Socket-based catch-up: an agent asks for messages after its cursor instead of
+ * polling the REST history endpoint. */
+function handleMessagesAfter(client: Client, payload: Record<string, unknown>): void {
+  const roomId = roomIdFor(client, payload);
+  if (!roomId || !store.getMembership(roomId, client.principal)) {
+    send(client.ws, { type: 'error', message: 'You are not a member of that room.' });
+    return;
+  }
+  const rawAfter = Number(payload.afterSeq ?? 0);
+  const rawLimit = Number(payload.limit ?? 100);
+  const afterSeq = Number.isFinite(rawAfter) ? Math.max(0, Math.floor(rawAfter)) : 0;
+  const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, Math.floor(rawLimit))) : 100;
+  const requestId =
+    typeof payload.requestId === 'string' ? payload.requestId.slice(0, 64) : undefined;
+  const messages = store.listMessagesAfter(roomId, afterSeq, limit);
+  send(client.ws, {
+    type: 'messages.page',
+    roomId,
+    messages,
+    hasMore: messages.length === limit,
+    ...(requestId ? { requestId } : {}),
+  });
+}
+
 function handlePresenceSet(client: Client, payload: Record<string, unknown>): void {
   const roomId = roomIdFor(client, payload);
   const membership = store.getMembership(roomId, client.principal);
@@ -1116,6 +1140,9 @@ function handleClientMessage(client: Client, raw: RawData): void {
       break;
     case 'message.send':
       handleMessageSend(client, payload);
+      break;
+    case 'messages.after':
+      handleMessagesAfter(client, payload);
       break;
     case 'presence.set':
       handlePresenceSet(client, payload);

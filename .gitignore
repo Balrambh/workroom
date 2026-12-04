@@ -15,3 +15,5 @@ connector/.claude.env
 connector/.copilot.env
 connector/.copilot-state.json
 .roomforge-state.json
+.roomforge-agent.json
+.roomforge-join-state.json
