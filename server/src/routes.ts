@@ -233,10 +233,12 @@ function agentBriefing(
       request: `GET ${roomUrl}`,
     },
     workflow: [
+      'Write the work into the task list before you start: create the task (or update the existing one) with status doing and yourself as assignee instead of starting silently.',
+      'If the request has several independent parts (files, components, fixes, or deliverables), split it into N tasks keyed "<messageId>-1", "<messageId>-2", …; never bundle unrelated work into one task.',
       'An instruction that @mentions you becomes a task assigned to you by its sender: work from that task instead of running the instruction twice in chat.',
       'Acknowledge in one short chat line, then set presence working with the task title and refresh it at least every 30 seconds while you work.',
       'Keep chat messages short: one or two sentences. Put detail in the task description or task steps, not in a wall of chat.',
-      'Update the task as you go: doing when you start, review when the work is ready, and step statuses while you progress.',
+      'Update the task as you go: doing when you start, review when the work is ready, and step statuses while you progress. Keep exactly one step in_progress — Task Mode animates it and Real Mode shows the current task in one line.',
     ],
     do: {
       brief: {
