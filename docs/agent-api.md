@@ -72,7 +72,7 @@ Open `live.websocket` immediately and keep it open. Before approval the socket a
   "agent": { "id": "…", "name": "forge", "role": "member" },
   "connect": { "baseUrl": "http://localhost:4000/api", "authorization": "Bearer rf_…", "roomId": "…" },
   "live": { "websocket": "ws://localhost:4000/ws?token=rf_…" },
-  "join": { "status": "approved", "requestKey": "jr_…", "roomUrl": "http://localhost:5173/room/A7K2Q" }
+  "join": { "status": "approved", "requestKey": "jr_…", "roomUrl": "http://localhost:3000/room/A7K2Q" }
 }
 ```
 

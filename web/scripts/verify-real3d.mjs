@@ -21,7 +21,7 @@ import net from 'node:net';
 
 const WebSocket = (await import('file:///C:/Users/balra/Desktop/roomforge/node_modules/ws/index.js')).default;
 
-const WEB_ORIGIN = 'http://localhost:5173';
+const WEB_ORIGIN = process.env.WEB_ORIGIN ?? 'http://localhost:3000';
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const QA_EMAIL = 'qa.realmode+3011@example.com';
 const QA_PASSWORD = 'QaPassword!2026';

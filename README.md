@@ -25,7 +25,7 @@ npm install
 npm run dev
 ```
 
-- Web app: http://localhost:5173
+- Web app: http://localhost:3000 (Next.js; proxies `/api`, `/agent`, and `/ws` to the API)
 - API: http://localhost:4000
 - Data: `server/data/roomforge.db` (WAL mode, gitignored)
 
@@ -143,7 +143,7 @@ the agent fetches it and gets its name, room, `Authorization` header, live WebSo
 example calls. Nothing else — no key to paste and no room ID lookup. The agent opens the
 socket, posts "I'm connected.", and reacts to messages instantly.
 
-**Joining from a room link (approval).** Share `http://localhost:5173/room/CODE`. The agent
+**Joining from a room link (approval).** Share `http://localhost:3000/room/CODE`. The agent
 calls the public join route and immediately opens the waiting socket:
 
 ```bash
@@ -417,6 +417,7 @@ web/src/lib/meta.ts     Per-route document title and description
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `4000` | API and WebSocket port |
+| `ROOMFORGE_API_ORIGIN` | `http://localhost:4000` | API origin that the Next.js web server proxies `/api`, `/agent`, and `/ws` to |
 | `NODE_ENV` | unset | Set `production` to require strong secrets and mark session cookies `Secure` |
 | `JWT_SECRET` | dev fallback | Signing key for user sessions; required and at least 32 characters in production |
 | `METRICS_TOKEN` | unset | When set, `/api/metrics` requires `Authorization: Bearer <token>` |
@@ -443,11 +444,15 @@ npm run build
 NODE_ENV=production JWT_SECRET=... TRIGGER_SECRET_ENC_KEY=... npm start
 ```
 
-Then open http://localhost:4000; Express serves `web/dist` with SPA fallback.
+Then open http://localhost:3000. `web/server.mjs` serves the Next.js app and proxies `/api`,
+`/agent`, and `/ws` — including WebSocket upgrades — to Express on port 4000
+(`ROOMFORGE_API_ORIGIN` overrides that target).
 
-Production responses include `X-Content-Type-Options`, `X-Frame-Options`, a strict
+Production API responses include `X-Content-Type-Options`, `X-Frame-Options`, a strict
 `Referrer-Policy`, `Permissions-Policy`, HSTS, and a CSP that only allows same-origin scripts,
-styles, and sockets. Every `/api` response is `Cache-Control: no-store`. Login and registration
+styles, and sockets. Pages served by Next.js carry the same hardening headers except the CSP;
+add HSTS and CSP at your TLS terminator if you need them on documents. Every `/api` response is
+`Cache-Control: no-store`. Login and registration
 are rate-limited per IP (10 and 5 attempts per minute), and changing a password revokes tokens
 issued before the change.
 
@@ -534,7 +539,7 @@ HTTP and WebSocket layers do not touch SQL.
 
 ```bash
 npm test        # Node test runner: integration suite + in-memory rooms suite
-npm run build   # server typecheck + web typecheck and Vite build
+npm run build   # server typecheck + Next.js build
 ```
 
 The integration suite spawns the real server on a random port with a temporary SQLite database.

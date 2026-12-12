@@ -724,17 +724,18 @@ export default function App({ initialCode }: AppProps = {}) {
     const openSocket = () => {
       if (disposed) return;
       const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      socket = new WebSocket(`${protocol}://${window.location.host}/ws`);
-      socketRef.current = socket;
+      const current = new WebSocket(`${protocol}://${window.location.host}/ws`);
+      socket = current;
+      socketRef.current = current;
 
-      socket.onopen = () => {
+      current.onopen = () => {
         setConnected(true);
-        setActiveSocket(socket);
+        setActiveSocket(current);
         const id = activeIdRef.current;
-        if (id) socket?.send(JSON.stringify({ type: 'room.join', roomId: id }));
+        if (id) current.send(JSON.stringify({ type: 'room.join', roomId: id }));
       };
 
-      socket.onmessage = (event) => {
+      current.onmessage = (event) => {
         try {
           applyEvent(JSON.parse(String(event.data)) as Record<string, any>);
         } catch {
@@ -742,14 +743,18 @@ export default function App({ initialCode }: AppProps = {}) {
         }
       };
 
-      socket.onclose = () => {
+      // A superseded socket (StrictMode's mount -> unmount -> mount) closes after
+      // its replacement is installed; it must not clear the refs that belong to
+      // the live socket, or the room join below is skipped and realtime dies.
+      current.onclose = () => {
+        if (socketRef.current !== current) return;
         setConnected(false);
         setActiveSocket(null);
         socketRef.current = null;
         if (!disposed) retryTimer = setTimeout(openSocket, 1600);
       };
 
-      socket.onerror = () => {
+      current.onerror = () => {
         // close handler schedules a retry
       };
     };

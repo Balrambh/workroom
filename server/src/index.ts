@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import http from 'node:http';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
@@ -144,18 +143,6 @@ app.get('/agent/:script', (req, res) => {
     if (error && !res.headersSent) res.status(404).json({ error: 'Not found' });
   });
 });
-
-const webDist = resolve(here, '../../web/dist');
-if (existsSync(webDist)) {
-  app.use(express.static(webDist));
-  app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api') || req.path.startsWith('/ws')) {
-      next();
-      return;
-    }
-    res.sendFile(join(webDist, 'index.html'));
-  });
-}
 
 app.use((_req, res) => {
   res.status(404).json({ error: 'Not found' });
