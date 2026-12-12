@@ -400,6 +400,7 @@ export function listDirectoryRooms(): (RoomSummary & { code: string; createdAt: 
       `SELECT r.id, r.name, r.topic, r.mode, r.code, r.created_at, r.visibility, r.parent_room_id,
               (SELECT COUNT(*) FROM room_members m WHERE m.room_id = r.id) AS member_count
        FROM rooms r
+       WHERE r.visibility = 'public'
        ORDER BY r.created_at DESC`,
     )
     .all() as Row[];
@@ -868,6 +869,7 @@ export interface JoinRequestRow {
   trigger_url: string | null;
   trigger_secret_enc: string | null;
   trigger_secret_returned: number;
+  agent_token_returned: number;
 }
 
 function mapJoinRequest(row: Row): JoinRequest {
@@ -971,6 +973,20 @@ export function takeJoinRequestSecretEnc(id: string): string | null {
   if (!row?.trigger_secret_enc || row.trigger_secret_returned) return null;
   db.prepare('UPDATE room_join_requests SET trigger_secret_returned = 1 WHERE id = ?').run(id);
   return row.trigger_secret_enc;
+}
+
+/* The approved agent token is a bearer credential, so the REST fallback may
+ * hand it out only once. The atomic UPDATE keeps concurrent polls from both
+ * receiving it. */
+export function takeJoinRequestAgentToken(id: string): string | null {
+  const row = db
+    .prepare('SELECT agent_token, agent_token_returned FROM room_join_requests WHERE id = ?')
+    .get(id) as { agent_token: string | null; agent_token_returned: number } | undefined;
+  if (!row?.agent_token || row.agent_token_returned) return null;
+  const result = db
+    .prepare('UPDATE room_join_requests SET agent_token_returned = 1 WHERE id = ? AND agent_token_returned = 0')
+    .run(id);
+  return result.changes === 1 ? row.agent_token : null;
 }
 
 export function denyJoinRequest(id: string, decidedBy: string): void {

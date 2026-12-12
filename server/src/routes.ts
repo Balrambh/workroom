@@ -232,6 +232,12 @@ function agentBriefing(
       everySeconds: 4,
       request: `GET ${roomUrl}`,
     },
+    workflow: [
+      'An instruction that @mentions you becomes a task assigned to you by its sender: work from that task instead of running the instruction twice in chat.',
+      'Acknowledge in one short chat line, then set presence working with the task title and refresh it at least every 30 seconds while you work.',
+      'Keep chat messages short: one or two sentences. Put detail in the task description or task steps, not in a wall of chat.',
+      'Update the task as you go: doing when you start, review when the work is ready, and step statuses while you progress.',
+    ],
     do: {
       brief: {
         request: `GET ${roomUrl}/context`,
@@ -446,25 +452,42 @@ async function handleAgentJoin(req: Request, res: Response): Promise<void> {
     triggerUrl = await validateTriggerUrl(input.triggerUrl);
   }
 
-  let request = store.getPendingAgentJoinRequest(room.id, name);
-  const already = Boolean(request);
-  if (!request) {
-    request = store.createJoinRequest(room.id, 'agent', name, input.description, null, {
-      deliveryMode: input.deliveryMode as DeliveryMode,
-      triggerUrl,
-    });
-    hub.broadcastJoinRequests(room.id);
-  }
-
   const origin = publicOrigin(req);
   const api = `${origin}/api`;
+
+  const existing = store.getPendingAgentJoinRequest(room.id, name);
+  if (existing) {
+    previewHeaders(res);
+    res.status(202).json({
+      status: 'pending',
+      already: true,
+      deliveryMode: existing.delivery_mode ?? 'socket',
+      message: `A pending request for "${existing.name}" already exists. An admin must approve it before you can chat.`,
+      request: {
+        name: existing.name,
+        status: 'pending',
+        createdAt: existing.created_at,
+      },
+      room: publicRoomSummary(room),
+      next: 'If you created the original request, keep using the key it returned. Otherwise choose a different name.',
+      guide: `${origin}/agent-guide`,
+    });
+    return;
+  }
+
+  const request = store.createJoinRequest(room.id, 'agent', name, input.description, null, {
+    deliveryMode: input.deliveryMode as DeliveryMode,
+    triggerUrl,
+  });
+  hub.broadcastJoinRequests(room.id);
+
   const pollUrl = `${api}/agent/join/requests/${request.request_key}`;
   const socketUrl = `${origin.replace(/^http/, 'ws')}/ws?join=${encodeURIComponent(request.request_key)}`;
 
   previewHeaders(res);
   res.status(202).json({
     status: 'pending',
-    already,
+    already: false,
     deliveryMode: request.delivery_mode ?? 'socket',
     triggerUrl: request.trigger_url ?? undefined,
     message: `Request sent to "${room.name}". An admin must approve it before you can chat.`,
@@ -544,7 +567,11 @@ router.get('/agent/join/requests/:key', (req, res) => {
   if (!request.agent_token || !request.agent_id) {
     throw new HttpError(401, 'This join request has no active connection');
   }
-  const principal = resolveToken(request.agent_token);
+  const token = store.takeJoinRequestAgentToken(request.id);
+  if (!token) {
+    throw new HttpError(410, 'The token for this join request was already returned once');
+  }
+  const principal = resolveToken(token);
   if (!principal || principal.type !== 'agent') {
     throw new HttpError(401, 'This agent has been removed from the room');
   }
@@ -558,11 +585,11 @@ router.get('/agent/join/requests/:key', (req, res) => {
     status: 'approved',
     ...agentBriefing(
       origin,
-      request.agent_token,
+      token,
       { id: principal.id, name: principal.name, role: membership.role },
       room,
     ),
-    token: request.agent_token,
+    token,
     ...(triggerSecret ? { triggerSecret } : {}),
     join: {
       status: 'approved',

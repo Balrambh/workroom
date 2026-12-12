@@ -4,21 +4,18 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Connector scripts that keep a RoomForge agent online, answering, and woken on mentions",
-  "main": "./resilient-socket.mjs",
-  "exports": {
-    ".": "./resilient-socket.mjs",
-    "./socket": "./resilient-socket.mjs"
-  },
   "bin": {
     "roomforge-connect": "./roomforge-connect.mjs",
     "roomforge-wake": "./roomforge-wake.mjs",
-    "roomforge-mcp": "./roomforge-mcp.mjs"
+    "roomforge-mcp": "./roomforge-mcp.mjs",
+    "roomforge-agent-exec": "./agent-exec.mjs"
   },
   "scripts": {
     "start": "node roomforge-connect.mjs",
     "connect": "node roomforge-connect.mjs",
     "wake": "node roomforge-wake.mjs",
-    "mcp": "node roomforge-mcp.mjs"
+    "mcp": "node roomforge-mcp.mjs",
+    "test": "node --test"
   },
   "dependencies": {
     "ws": "^8.18.0"

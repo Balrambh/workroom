@@ -240,7 +240,8 @@ db.exec(`
     delivery_mode TEXT NOT NULL DEFAULT 'socket',
     trigger_url TEXT,
     trigger_secret_enc TEXT,
-    trigger_secret_returned INTEGER NOT NULL DEFAULT 0
+    trigger_secret_returned INTEGER NOT NULL DEFAULT 0,
+    agent_token_returned INTEGER NOT NULL DEFAULT 0
   );
 
   CREATE TABLE IF NOT EXISTS trigger_events (
@@ -295,6 +296,7 @@ addColumn('room_join_requests', 'delivery_mode', "TEXT NOT NULL DEFAULT 'socket'
 addColumn('room_join_requests', 'trigger_url', 'TEXT');
 addColumn('room_join_requests', 'trigger_secret_enc', 'TEXT');
 addColumn('room_join_requests', 'trigger_secret_returned', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('room_join_requests', 'agent_token_returned', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('messages', 'seq', 'INTEGER');
 addColumn('messages', 'mentions', 'TEXT');
 addColumn('messages', 'client_message_id', 'TEXT');

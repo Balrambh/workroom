@@ -1602,6 +1602,17 @@
   overflow-wrap: anywhere;
 }
 
+.member-profile-age {
+  color: var(--faint);
+  font-size: 10.5px;
+}
+
+.member-profile-stale {
+  color: var(--amber);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
 .member-profile-loading {
   display: flex;
   flex-direction: column;

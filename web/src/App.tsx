@@ -110,6 +110,7 @@ export default function App({ initialCode }: AppProps = {}) {
 
   const socketRef = useRef<WebSocket | null>(null);
   const activeIdRef = useRef<string | null>(null);
+  const realModeRef = useRef(false);
   const roomsRef = useRef<RoomSummary[]>([]);
   const roomStateRef = useRef<RoomState | null>(null);
   const lastMarkedRef = useRef(0);
@@ -733,6 +734,12 @@ export default function App({ initialCode }: AppProps = {}) {
         setActiveSocket(current);
         const id = activeIdRef.current;
         if (id) current.send(JSON.stringify({ type: 'room.join', roomId: id }));
+        // Real Mode is a per-socket subscription. A reconnect creates a new
+        // socket, so re-enter after the room join or live positions would go
+        // silent until this client happens to move.
+        if (id && realModeRef.current) {
+          current.send(JSON.stringify({ type: 'real.enter', roomId: id }));
+        }
       };
 
       current.onmessage = (event) => {
@@ -910,6 +917,22 @@ export default function App({ initialCode }: AppProps = {}) {
       if (!roomId) return;
       await api.deleteTask(roomId, taskId);
       await refreshIfOffline(roomId);
+    },
+
+    enterRealMode() {
+      realModeRef.current = true;
+      const roomId = activeIdRef.current;
+      const socket = socketRef.current;
+      if (!roomId || socket?.readyState !== WebSocket.OPEN) return;
+      socket.send(JSON.stringify({ type: 'real.enter', roomId }));
+    },
+
+    leaveRealMode() {
+      realModeRef.current = false;
+      const roomId = activeIdRef.current;
+      const socket = socketRef.current;
+      if (!roomId || socket?.readyState !== WebSocket.OPEN) return;
+      socket.send(JSON.stringify({ type: 'real.leave', roomId }));
     },
 
     moveInRealMode(input: {

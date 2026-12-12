@@ -1486,10 +1486,19 @@ export function RealModeView({
     [actions],
   );
 
-  // Sync initial spawn once when entering Real Mode
+  // Enter Real Mode once per mount. Reading these from effect deps would re-run
+  // on every render (they get a new identity whenever App re-renders), which
+  // re-broadcast the position on every incoming event and fed a send/echo loop.
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+  const syncPositionRef = useRef(syncPositionToServer);
+  syncPositionRef.current = syncPositionToServer;
+
   useEffect(() => {
-    syncPositionToServer(true);
-  }, [syncPositionToServer]);
+    actionsRef.current.enterRealMode();
+    syncPositionRef.current(true);
+    return () => actionsRef.current.leaveRealMode();
+  }, []);
 
   // Reset spatial volumes when leaving Real Mode
   useEffect(() => {
@@ -1630,8 +1639,6 @@ export function RealModeView({
   // the frame clock and produce a negative dt, moving avatars backwards).
   const buildAvatarsRef = useRef(buildAvatars);
   buildAvatarsRef.current = buildAvatars;
-  const syncPositionRef = useRef(syncPositionToServer);
-  syncPositionRef.current = syncPositionToServer;
 
   useEffect(() => {
     let rafId = 0;

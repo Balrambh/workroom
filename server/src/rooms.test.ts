@@ -45,8 +45,13 @@ test('unlisted rooms stay out of the public directory until published', () => {
   assert.ok(publicIds.includes(listed.id));
   assert.ok(!publicIds.includes(hidden.id));
 
+  const directory = store.listDirectoryRooms();
+  assert.ok(directory.some((room) => room.id === listed.id && room.code === listed.code));
+  assert.ok(!directory.some((room) => room.id === hidden.id));
+
   store.updateRoom(hidden.id, { visibility: 'public' });
   assert.ok(store.listPublicRooms().some((room) => room.id === hidden.id));
+  assert.ok(store.listDirectoryRooms().some((room) => room.id === hidden.id));
 
   store.updateRoom(hidden.id, { visibility: 'unlisted', name: 'Renamed room' });
   const updated = store.getRoom(hidden.id);

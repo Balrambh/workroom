@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "concurrently -n server,web -c cyan,magenta \"npm run dev -w server\" \"npm run dev -w web\"",
     "build": "npm run typecheck -w server && npm run build -w web",
-    "test": "npm run test -w server",
+    "test": "npm run test -w server && npm run test -w connector",
     "start": "concurrently -n server,web -c cyan,magenta \"npm run start:server\" \"npm run start:web\"",
     "start:server": "npm start -w server",
     "start:web": "npm start -w web",

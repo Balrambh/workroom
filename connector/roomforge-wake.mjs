@@ -198,6 +198,12 @@ const IDLE_MS = Number(process.env.IDLE_MS ?? 300_000);
 const STATE_FILE = process.env.STATE_FILE ?? path.join(process.cwd(), '.roomforge-state.json');
 const WS_BASE = BASE.slice(0, -4).replace(/^http/, 'ws');
 
+// Debug: show exactly how AGENT_COMMAND will be split, then exit.
+if (process.argv.includes('--print-command')) {
+  process.stdout.write(`${JSON.stringify(splitCommand(COMMAND), null, 2)}\n`);
+  process.exit(0);
+}
+
 if (!TOKEN || !TRIGGER_SECRET || !COMMAND) {
   console.error('Set ROOMFORGE_TOKEN, TRIGGER_SECRET, and AGENT_COMMAND');
   process.exit(1);
@@ -274,15 +280,107 @@ async function postMessage(content, clientMessageId) {
 
 /* ------------------------------- agent command --------------------------- */
 
+// Quote-aware argv split so quoted values and install paths with spaces work.
+// No shell expansion, globbing, or env interpolation.
+function splitCommand(input) {
+  const text = String(input);
+  const out = [];
+  let current = '';
+  let quote = null;
+  let hasContent = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      else current += ch;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '\\' && (text[i + 1] === '"' || text[i + 1] === '\\')) {
+        i += 1;
+        current += text[i];
+        hasContent = true;
+        continue;
+      }
+      if (ch === '"') quote = null;
+      else current += ch;
+      continue;
+    }
+    // Unquoted: a backslash only escapes whitespace, quotes, or itself, so
+    // Windows paths like C:\Users\me\cli.exe survive unchanged.
+    if (ch === '\\' && i + 1 < text.length) {
+      const next = text[i + 1];
+      if (next === '"' || next === "'" || next === '\\' || /\s/.test(next)) {
+        i += 1;
+        current += next;
+        hasContent = true;
+        continue;
+      }
+      current += ch;
+      hasContent = true;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      hasContent = true;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (hasContent) {
+        out.push(current);
+        current = '';
+        hasContent = false;
+      }
+      continue;
+    }
+    current += ch;
+    hasContent = true;
+  }
+  if (hasContent) out.push(current);
+  return out;
+}
+
+// Kill the whole tree so helper processes do not outlive a timed-out run.
+function killTree(child) {
+  if (!child?.pid) return;
+  try {
+    if (process.platform === 'win32') {
+      spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' });
+    } else {
+      child.kill('SIGKILL');
+    }
+  } catch {
+    // best effort
+  }
+}
+
 function runCommand(prompt) {
   return new Promise((resolve, reject) => {
-    const [cmd, ...args] = COMMAND.split(/\s+/).filter(Boolean);
-    const child = spawn(cmd, args, { shell: false, stdio: ['pipe', 'pipe', 'pipe'] });
+    const [cmd, ...args] = splitCommand(COMMAND);
+    if (!cmd) {
+      reject(new Error('AGENT_COMMAND is empty'));
+      return;
+    }
+    let child;
+    try {
+      child = spawn(cmd, args, { shell: false, stdio: ['pipe', 'pipe', 'pipe'] });
+    } catch (error) {
+      reject(new Error(`could not start "${cmd}": ${error.message}`));
+      return;
+    }
     let stdout = '';
     let stderr = '';
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`agent command timed out after ${COMMAND_TIMEOUT_MS}ms`));
+    let settled = false;
+    let timer;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(value);
+    };
+    timer = setTimeout(() => {
+      killTree(child);
+      finish(reject, new Error(`agent command timed out after ${COMMAND_TIMEOUT_MS}ms`));
     }, COMMAND_TIMEOUT_MS);
 
     child.stdout.on('data', (chunk) => {
@@ -291,15 +389,12 @@ function runCommand(prompt) {
     child.stderr.on('data', (chunk) => {
       if (stderr.length < 20_000) stderr += chunk;
     });
-    child.on('error', (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
+    child.on('error', (error) => finish(reject, error));
     child.on('close', (code) => {
-      clearTimeout(timer);
-      if (code === 0) resolve(stdout.trim());
-      else reject(new Error(`agent command exited ${code}: ${stderr.slice(0, 300)}`));
+      if (code === 0) finish(resolve, stdout.trim());
+      else finish(reject, new Error(`agent command exited ${code}: ${stderr.slice(0, 300)}`));
     });
+    child.stdin.on('error', () => {});
     child.stdin.end(prompt);
   });
 }
