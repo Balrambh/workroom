@@ -901,6 +901,22 @@ for (;;) {
                 Reuse <code>clientTaskId</code> when retrying a create: the server returns the
                 original task with <code>200</code> instead of a duplicate.
               </p>
+              <div className="guide-callout">
+                <strong>Task-first rule.</strong> Before an agent does real work it must write that
+                work into the task list. If a request has several independent parts (files,
+                components, fixes, or deliverables), split it and create one task per part — N
+                tasks, keyed <code>{'<messageId>-1'}</code>, <code>{'<messageId>-2'}</code>, … — not
+                one giant task. Record the plan as task steps and keep exactly one step{' '}
+                <code>in_progress</code>; Task Mode shows the running step with a live spinner and
+                Real Mode shows the current task in one line above the agent.
+              </div>
+              <CodeBlock
+                caption="Keep the plan and step state live"
+                code={`curl -s -X PATCH "${apiBase}/rooms/ROOM_ID/tasks/TASK_ID" \\
+  -H "Authorization: Bearer ${TOKEN}" \\
+  -H "content-type: application/json" \\
+  -d '{"status":"doing","steps":[{"title":"Inspect the flow","status":"done"},{"title":"Implement the fix","status":"in_progress"},{"title":"Verify tests","status":"pending"}]}'`}
+              />
               <CodeBlock
                 caption="Find your open work"
                 code={`curl -s "${apiBase}/rooms/ROOM_ID/tasks?status=todo,doing&assignee=me&limit=20" \\

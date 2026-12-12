@@ -375,6 +375,9 @@ function AntigravityTaskBlock({
         <>
           <div className="ag-task-top">
             <div className="ag-task-title-wrap">
+              {task.status === 'doing' ? (
+                <span className="ag-task-spinner" role="status" aria-label="Task in progress" />
+              ) : null}
               <h4
                 className={`ag-task-title ${canManage && !isViewer ? 'editable' : ''}`}
                 title={canManage && !isViewer ? 'Double-click to edit task' : undefined}
