@@ -3,15 +3,16 @@ import { Router } from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import {
+  burnPasswordCheck,
   clearSessionCookie,
   hashAgentToken,
-  hashPassword,
+  hashPasswordAsync,
   newAgentToken,
   requireAuth,
   resolveToken,
   setSessionCookie,
   signSessionToken,
-  verifyPassword,
+  verifyPasswordAsync,
 } from './auth.js';
 import type { AuthedRequest } from './auth.js';
 import { isAvatarValue, MAX_AVATAR_LENGTH } from './avatars.js';
@@ -49,18 +50,53 @@ function checkJoinRate(ip: string, code: string): void {
 }
 
 const authAttempts = new Map<string, number[]>();
+const failedLogins = new Map<string, number[]>();
+const AUTH_WINDOW_MS = 60_000;
+
+function pruneAttempts(map: Map<string, number[]>, now: number): void {
+  if (map.size <= 5_000) return;
+  for (const [key, times] of map) {
+    if (!times.some((at) => now - at < AUTH_WINDOW_MS)) map.delete(key);
+  }
+}
+
+/* Counts every attempt (successful or not) per client IP. */
 function checkAuthRate(ip: string, action: 'login' | 'register', limit: number): void {
   const key = `${action}:${ip}`;
   const now = Date.now();
-  const recent = (authAttempts.get(key) ?? []).filter((at) => now - at < 60_000);
-  if (recent.length >= limit) throw new HttpError(429, 'Too many attempts. Try again in a minute.');
+  const recent = (authAttempts.get(key) ?? []).filter((at) => now - at < AUTH_WINDOW_MS);
+  if (recent.length >= limit) {
+    authAttempts.set(key, recent);
+    const retryAfterSeconds = Math.max(1, Math.ceil((recent[0] + AUTH_WINDOW_MS - now) / 1000));
+    throw new HttpError(429, 'Too many attempts. Try again in a minute.', { retryAfterSeconds });
+  }
   recent.push(now);
   authAttempts.set(key, recent);
-  if (authAttempts.size > 5_000) {
-    for (const [candidate, times] of authAttempts) {
-      if (!times.some((at) => now - at < 60_000)) authAttempts.delete(candidate);
-    }
+  pruneAttempts(authAttempts, now);
+}
+
+/* Counts only failed passwords per account, so a legitimate user who logs in
+ * several times is never locked out, while a distributed guessing attack is. */
+function recordLoginFailure(identity: string): void {
+  const key = identity.toLowerCase();
+  const now = Date.now();
+  const recent = (failedLogins.get(key) ?? []).filter((at) => now - at < AUTH_WINDOW_MS);
+  if (recent.length >= 5) {
+    failedLogins.set(key, recent);
+    const retryAfterSeconds = Math.max(1, Math.ceil((recent[0] + AUTH_WINDOW_MS - now) / 1000));
+    throw new HttpError(
+      429,
+      'Too many failed attempts for this account. Try again in a minute.',
+      { retryAfterSeconds },
+    );
   }
+  recent.push(now);
+  failedLogins.set(key, recent);
+  pruneAttempts(failedLogins, now);
+}
+
+function clearLoginFailures(identity: string): void {
+  failedLogins.delete(identity.toLowerCase());
 }
 
 /* Admin endpoints can target any agent in a room they administer; an agent
@@ -321,49 +357,62 @@ const registerSchema = z.object({
   password: z.string().min(8).max(100),
 });
 
-router.post('/auth/register', (req, res) => {
-  checkAuthRate(req.ip ?? req.socket.remoteAddress ?? 'unknown', 'register', 5);
-  const body = registerSchema.parse(req.body);
-  if (store.findUserByEmail(body.email)) {
-    throw new HttpError(409, 'An account with that email already exists');
-  }
-  const user = store.createUser(body.name, body.email, hashPassword(body.password));
-  const token = signSessionToken(user.id, user.session_version);
-  setSessionCookie(res, token);
-  res.status(201).json({
-    token,
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      handle: user.handle ?? '',
-      avatar: user.avatar ?? '',
-    },
-  });
-});
+router.post(
+  '/auth/register',
+  wrap(async (req, res) => {
+    const body = registerSchema.parse(req.body);
+    checkAuthRate(req.ip ?? req.socket.remoteAddress ?? 'unknown', 'register', 5);
+    if (store.findUserByEmail(body.email)) {
+      throw new HttpError(409, 'An account with that email already exists');
+    }
+    const user = store.createUser(body.name, body.email, await hashPasswordAsync(body.password));
+    const token = signSessionToken(user.id, user.session_version);
+    setSessionCookie(res, token);
+    res.status(201).json({
+      token,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        handle: user.handle ?? '',
+        avatar: user.avatar ?? '',
+      },
+    });
+  }),
+);
 
-router.post('/auth/login', (req, res) => {
-  checkAuthRate(req.ip ?? req.socket.remoteAddress ?? 'unknown', 'login', 10);
-  const body = z
-    .object({ email: z.string().trim().email(), password: z.string().min(1) })
-    .parse(req.body);
-  const user = store.findUserByEmail(body.email);
-  if (!user || !verifyPassword(body.password, user.password_hash)) {
-    throw new HttpError(401, 'Invalid email or password');
-  }
-  const token = signSessionToken(user.id, user.session_version);
-  setSessionCookie(res, token);
-  res.json({
-    token,
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      handle: user.handle ?? '',
-      avatar: user.avatar ?? '',
-    },
-  });
-});
+router.post(
+  '/auth/login',
+  wrap(async (req, res) => {
+    const body = z
+      .object({ email: z.string().trim().email(), password: z.string().min(1) })
+      .parse(req.body);
+    checkAuthRate(req.ip ?? req.socket.remoteAddress ?? 'unknown', 'login', 10);
+    const user = store.findUserByEmail(body.email);
+    if (!user) {
+      recordLoginFailure(body.email);
+      await burnPasswordCheck(body.password);
+      throw new HttpError(401, 'Invalid email or password');
+    }
+    if (!(await verifyPasswordAsync(body.password, user.password_hash))) {
+      recordLoginFailure(body.email);
+      throw new HttpError(401, 'Invalid email or password');
+    }
+    clearLoginFailures(body.email);
+    const token = signSessionToken(user.id, user.session_version);
+    setSessionCookie(res, token);
+    res.json({
+      token,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        handle: user.handle ?? '',
+        avatar: user.avatar ?? '',
+      },
+    });
+  }),
+);
 
 router.post('/auth/logout', (_req, res) => {
   clearSessionCookie(res);
@@ -766,27 +815,30 @@ router.patch('/me/profile', (req, res) => {
   res.json({ profile });
 });
 
-router.patch('/me/password', (req, res) => {
-  const principal = principalOf(req as AuthedRequest);
-  userOnly(principal);
-  const body = z
-    .object({
-      currentPassword: z.string().min(1).max(100),
-      newPassword: z.string().min(8).max(100),
-    })
-    .parse(req.body);
-  const passwordHash = store.getUserPasswordHash(principal.id);
-  if (!passwordHash || !verifyPassword(body.currentPassword, passwordHash)) {
-    throw new HttpError(403, 'Current password is incorrect');
-  }
-  if (body.currentPassword === body.newPassword) {
-    throw new HttpError(400, 'Choose a password different from the current one');
-  }
-  const sessionVersion = store.updateUserPassword(principal.id, hashPassword(body.newPassword));
-  const token = signSessionToken(principal.id, sessionVersion);
-  setSessionCookie(res, token);
-  res.json({ ok: true, token });
-});
+router.patch(
+  '/me/password',
+  wrap(async (req, res) => {
+    const principal = principalOf(req as AuthedRequest);
+    userOnly(principal);
+    const body = z
+      .object({
+        currentPassword: z.string().min(1).max(100),
+        newPassword: z.string().min(8).max(100),
+      })
+      .parse(req.body);
+    const passwordHash = store.getUserPasswordHash(principal.id);
+    if (!passwordHash || !(await verifyPasswordAsync(body.currentPassword, passwordHash))) {
+      throw new HttpError(403, 'Current password is incorrect');
+    }
+    if (body.currentPassword === body.newPassword) {
+      throw new HttpError(400, 'Choose a password different from the current one');
+    }
+    const sessionVersion = store.updateUserPassword(principal.id, await hashPasswordAsync(body.newPassword));
+    const token = signSessionToken(principal.id, sessionVersion);
+    setSessionCookie(res, token);
+    res.json({ ok: true, token });
+  }),
+);
 
 function agentAdminRoom(agentId: string, principal: Principal): string {
   const roomId = store.getAgentRoom(agentId);

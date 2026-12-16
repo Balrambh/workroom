@@ -1199,6 +1199,10 @@ test('metrics expose trigger queue health', async () => {
   assert.equal(metrics.status, 200);
   assert.equal(metrics.body.ok, true);
   assert.ok(metrics.body.requests.total > 0);
+  assert.equal(typeof metrics.body.requests.slow, 'number');
+  assert.ok(Array.isArray(metrics.body.requests.routes), 'per-route latency should be exposed');
+  assert.ok(metrics.body.requests.routes.length > 0);
+  assert.equal(typeof metrics.body.requests.routes[0].avgMs, 'number');
   assert.equal(typeof metrics.body.memoryRssMb, 'number');
   assert.ok(metrics.body.trigger, 'trigger stats should be present');
   assert.ok(metrics.body.trigger.delivered24h >= 1);

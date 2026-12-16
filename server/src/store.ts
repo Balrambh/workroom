@@ -1233,7 +1233,39 @@ export function updateMessage(
   return getMessageById(messageId);
 }
 
+const FTS_MAX_TERMS = 8;
+
+/* FTS5 treats characters such as `"`, `*`, `:` and `-` as query syntax, so
+ * reduce arbitrary user input to quoted word tokens. Every token gets a prefix
+ * match, which keeps results useful while the user is still typing. */
+function ftsQuery(raw: string): string {
+  const terms = raw.normalize('NFKC').match(/[\p{L}\p{N}_]+/gu) ?? [];
+  return terms
+    .slice(0, FTS_MAX_TERMS)
+    .map((term) => `"${term.replace(/"/g, '""')}"*`)
+    .join(' AND ');
+}
+
 export function searchMessages(roomId: string, query: string, limit = 30): Message[] {
+  const bounded = Math.max(1, Math.min(limit, 50));
+  const match = ftsQuery(query);
+  if (match) {
+    try {
+      const rows = db
+        .prepare(
+          `SELECT m.* FROM messages_fts
+           JOIN messages m ON m.rowid = messages_fts.rowid
+           WHERE messages_fts MATCH ? AND m.room_id = ?
+           ORDER BY bm25(messages_fts), m.seq DESC
+           LIMIT ?`,
+        )
+        .all(match, roomId, bounded) as Row[];
+      return rows.map(mapMessage);
+    } catch {
+      /* Databases created before the FTS index fall back to LIKE below. */
+    }
+  }
+
   const pattern = `%${query.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
   const rows = db
     .prepare(
@@ -1241,7 +1273,7 @@ export function searchMessages(roomId: string, query: string, limit = 30): Messa
        WHERE room_id = ? AND content LIKE ? ESCAPE '\\'
        ORDER BY seq DESC LIMIT ?`,
     )
-    .all(roomId, pattern, limit) as Row[];
+    .all(roomId, pattern, bounded) as Row[];
   return rows.map(mapMessage);
 }
 
