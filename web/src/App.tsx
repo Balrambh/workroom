@@ -1374,10 +1374,6 @@ export default function App({ initialCode }: AppProps = {}) {
           setNavOpen(false);
           void actions.leaveRoom();
         }}
-        onLogout={() => {
-          handleLogout();
-          window.location.assign('/');
-        }}
         onNotice={showNotice}
       />
       {navOpen ? (
@@ -1423,6 +1419,7 @@ export default function App({ initialCode }: AppProps = {}) {
             socket={activeSocket}
             navOpen={navOpen}
             onOpenNav={() => setNavOpen(true)}
+            onOpenProfile={() => setProfileOpen(true)}
             onOpenMemberProfile={openMemberProfile}
             panelRequest={panelRequest}
             lastRealWave={lastRealWave}
@@ -1608,6 +1605,10 @@ export default function App({ initialCode }: AppProps = {}) {
           onClose={() => setProfileOpen(false)}
           onSaved={handleProfileSaved}
           onNotice={showNotice}
+          onLogout={() => {
+            handleLogout();
+            window.location.assign('/');
+          }}
         />
       ) : null}
 

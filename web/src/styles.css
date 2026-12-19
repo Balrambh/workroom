@@ -820,6 +820,15 @@ button {
   flex: none;
 }
 
+.room-profile-btn {
+  padding: 3px;
+  border-radius: 50%;
+}
+
+.room-profile-btn .room-profile-avatar {
+  border-radius: 50%;
+}
+
 .room-people {
   display: flex;
   align-items: center;
